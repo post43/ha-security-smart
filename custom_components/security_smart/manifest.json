@@ -1,0 +1,1 @@
+{"domain":"security_smart","name":"Security Smart G30","version":"0.1.0","codeowners":[],"documentation":"https://www.home-assistant.io/integrations/tuya/","after_dependencies":["tuya"],"iot_class":"local_polling"}

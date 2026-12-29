@@ -1,0 +1,25 @@
+sensor:
+  - platform: security_smart
+    panel: alarm_control_panel.centrale_g30
+    zones:
+      "01": "Zona di esempio"
+    # notification_source: sensor.id_effettivo_del_dp_101
+    # alarm_source: sensor.id_effettivo_del_dp_26
+
+automation:
+  - id: security_smart_g30_registro_v1
+    alias: Security Smart • Registro allarmi G30
+    triggers:
+      - trigger: state
+        entity_id: alarm_control_panel.centrale_g30
+        to: triggered
+        not_from: [unknown, unavailable]
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.from_state is not none }}"
+    actions:
+      - action: logbook.log
+        data:
+          name: Security Smart
+          message: "G30 in allarme. Zona non confermata."
+          entity_id: alarm_control_panel.centrale_g30

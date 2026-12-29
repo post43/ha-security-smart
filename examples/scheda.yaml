@@ -1,0 +1,26 @@
+type: vertical-stack
+cards:
+  - type: entities
+    title: Security Smart · Sede
+    show_header_toggle: false
+    entities:
+      - alarm_control_panel.centrale_g30
+      - binary_sensor.centrale_g30_tamper
+      - sensor.centrale_g30_batteria
+      - binary_sensor.contatto_ingresso
+      - binary_sensor.fumo_area_1
+      - binary_sensor.fumo_area_2
+  - type: markdown
+    content: |
+      ### Memoria G30
+      **DP 26** · {{ states('sensor.g30_messaggio_allarme') }}
+
+      Zona {{ state_attr('sensor.g30_messaggio_allarme','zona') or '—' }} · {{ state_attr('sensor.g30_messaggio_allarme','nome_zona') or 'Non associata' }}
+
+      {{ state_attr('sensor.g30_messaggio_allarme','diagnosi') or 'In attesa' }}
+
+      **DP 101** · {{ states('sensor.g30_notifica') }}
+
+      {{ state_attr('sensor.g30_notifica','diagnosi') or 'In attesa' }}
+
+      I messaggi possono riferirsi a eventi precedenti.
