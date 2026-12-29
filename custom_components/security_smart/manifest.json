@@ -1,7 +1,7 @@
 {
   "domain": "security_smart",
   "name": "Security Smart G30",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "codeowners": [
     "@post43"
   ],
@@ -15,7 +15,8 @@
   "dependencies": [
     "frontend",
     "http",
-    "panel_custom"
+    "panel_custom",
+    "websocket_api"
   ],
   "single_config_entry": true
 }

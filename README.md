@@ -1,6 +1,6 @@
-# Security Smart G30 · 0.2.0
+# Security Smart G30 · 0.3.0
 
-Integrazione sperimentale in lettura per Home Assistant. Decodifica i messaggi Tuya di una centrale TUGARD G30. Una zona memorizzata può appartenere a un allarme passato.
+Integrazione sperimentale con comandi facoltativi per Home Assistant. Decodifica i messaggi Tuya di una centrale TUGARD G30. Una zona memorizzata può appartenere a un allarme passato.
 
 ## Installazione con HACS
 1. In HACS apri il menu ⋮ e scegli Repository personalizzati.
@@ -9,6 +9,14 @@ Integrazione sperimentale in lettura per Home Assistant. Decodifica i messaggi T
 4. Riavvia Home Assistant. Vai in **Impostazioni → Dispositivi e servizi → Aggiungi integrazione → Security Smart G30**.
 5. Seleziona una centrale e verifica le periferiche suggerite. Rimuovi quelle di altri impianti. Assegna un nome a ogni zona con una riga come `01=Ingresso`. I due sensori sorgente sono facoltativi.
 6. Apri **Security Smart** dalla barra laterale come amministratore. Per modificare la selezione usa **Configura** nella pagina dell'integrazione. Le nuove entità sono selezionabili dopo l'aggiunta a Home Assistant. La preselezione automatica avviene soltanto alla prima configurazione.
+
+## Comandi opzionali e profili
+Aggiornando da 0.2.0 riavvia e apri Configura. I comandi sono disabilitati inizialmente. Solo gli amministratori possono usare il pannello e le API Security Smart. Configura un PIN separato di 6–12 cifre e ripetilo. Viene memorizzato un verificatore con sale casuale. Per cambiarlo compila entrambi i campi, per sospendere i comandi disattiva la relativa opzione. Dopo cinque PIN errati in cinque minuti il componente limita i tentativi in memoria. Mantieni disponibile il telecomando. Usa HTTPS. Il PIN protegge solo questi comandi, le azioni native e l'app Tuya restano indipendenti. Le centrali con codice nativo richiesto vanno gestite con il loro pannello.
+
+Per Totale, Parziale e Notte scegli i sensori binari da controllare prima di inserire. Tutti devono essere off. Liste vuote non impongono verifiche. La modalità Notte è mostrata solo se dichiarata. Questi controlli non modificano le zone fisiche, non generano allarmi successivi e non impediscono il disinserimento. Gli stati aggiornati dipendono dall'integrazione della centrale. Se manca conferma verifica il pannello fisico. Nessuna ripetizione automatica.
+
+## Card Lovelace
+Il tastierino è incluso nel pannello. Per aggiungerlo alle plance installa anche [Security Smart Card](https://github.com/post43/security-smart-card). Aggiorna entrambi i repository insieme e ricarica il browser.
 
 ## Aggiornamento dalla 0.1.x
 Per conservare la modalità YAML lascia il package e non aggiungere la configurazione grafica. Per passare al pannello grafico salva il package, rimuovi soltanto il blocco sensor relativo alla piattaforma security_smart, riavvia e reinserisci le zone nel modulo. Puoi mantenere l'automazione del registro. Il pannello non richiede la scheda Lovelace. La vista Video mostra lo stato delle entità senza avviare lo streaming. La restrizione amministrativa riguarda il pannello, non i permessi delle singole entità.
@@ -27,8 +35,10 @@ Se homeassistant esiste già aggiungi solo la riga packages sotto la chiave esis
 ## Verifica senza generare allarmi
 Attendi almeno 10 secondi dopo il caricamento di Tuya. Controlla diagnosi, zona e nome_zona. Verifica la corrispondenza fisica prima di modificare zones. Mantieni i numeri fra virgolette con due cifre. Riavvia dopo le modifiche.
 La fonte automatica legge gli attributi del pannello e, se possibile, la cache privata dell'integrazione Tuya ufficiale ogni 10 secondi e ai cambi di stato. Nessuna interrogazione diretta del dispositivo. Xtend Tuya può mostrare dati non presenti nella cache ufficiale. Se il DP manca, imposta alarm_source o notification_source solo se disponi di un sensore che espone il rispettivo messaggio come stato, in Base64 UTF-16BE o testo. Non usare il file diagnostico come sorgente live. Non modificare i controlli Tuya.
-L'evento security_smart_message_changed segnala variazioni del testo, non intrusioni. Il primo campione e il ritorno dopo dati mancanti non generano eventi. Testi identici o brevi possono sfuggire. Il registro usa solo le transizioni osservate del pannello verso triggered da stati noti. Nessuna attribuzione automatica alla zona memorizzata. Storico soggetto a Recorder e filtri. Non sono previsti comandi alla centrale, avvisi esterni o gestione delle sirene. Conserva attivi i sistemi autonomi.
+L'evento security_smart_message_changed segnala variazioni del testo, non intrusioni. Il primo campione e il ritorno dopo dati mancanti non generano eventi. Testi identici o brevi possono sfuggire. Il registro usa solo le transizioni osservate del pannello verso triggered da stati noti. Nessuna attribuzione automatica alla zona memorizzata. Storico soggetto a Recorder e filtri. Il package YAML rimane in lettura. Conserva attivi i sistemi autonomi.
 ## Test locale facoltativo
 Esegui `python3 test_decoder.py` dalla radice del progetto. I dati sono sintetici.
 
 Test aggiuntivi con `python3 test_discovery.py` e `node test_panel.cjs`.
+
+Controlli sui profili e sul PIN con `python3 test_guard.py`.

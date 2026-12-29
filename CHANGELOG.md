@@ -1,3 +1,6 @@
+## 0.3.0
+Comandi amministrativi facoltativi, PIN, controlli per profilo, elenco zone, tastierino e API per la card. Test simulati, collaudo con hardware da eseguire.
+
 ## 0.2.0
 Configurazione grafica singola, selezione periferiche, zone e sorgenti DP modificabili, pannello amministrativo in lettura. YAML alternativo.
 

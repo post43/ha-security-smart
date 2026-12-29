@@ -1,4 +1,4 @@
-"""Security Smart. Single read-only dashboard."""
+"""Security Smart. Single dashboard."""
 from pathlib import Path
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
@@ -11,6 +11,12 @@ PLATFORMS = [Platform.SENSOR]
 
 
 async def async_setup_entry(hass, entry):
+    from homeassistant.components import websocket_api
+    from .commands import info, command
+    if not hass.data.get(DOMAIN+"_ws"):
+        websocket_api.async_register_command(hass,info)
+        websocket_api.async_register_command(hass,command)
+        hass.data[DOMAIN+"_ws"]=True
     if not hass.data.get(DOMAIN + "_assets"):
         await hass.http.async_register_static_paths([
             StaticPathConfig(URL, str(Path(__file__).with_name("panel.js")), False)
@@ -20,7 +26,7 @@ async def async_setup_entry(hass, entry):
     await panel_custom.async_register_panel(
         hass, frontend_url_path=PATH, webcomponent_name="security-smart-panel",
         sidebar_title="Security Smart", sidebar_icon="mdi:shield-home-outline",
-        module_url=URL + "?v=0.2.0", require_admin=True,
+        module_url=URL + "?v=0.3.0", require_admin=True,
         config={k: cfg[k] for k in ("panel","devices")},
     )
     try:
@@ -28,11 +34,14 @@ async def async_setup_entry(hass, entry):
     except Exception:
         frontend.async_remove_panel(hass, PATH)
         raise
+    hass.data[DOMAIN+"_active"]=cfg
     return True
 
 
 async def async_unload_entry(hass, entry):
+    active = hass.data.pop(DOMAIN+"_active",None)
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        hass.data[DOMAIN+"_active"]=active
         return False
     frontend.async_remove_panel(hass, PATH)
     return True

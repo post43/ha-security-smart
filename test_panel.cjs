@@ -1,7 +1,8 @@
+global.window={};
 const assert = require('node:assert/strict');
 let Panel;
 global.customElements = {get(){},define(_,cls){Panel=cls}};
-global.HTMLElement=class {attachShadow(){this.shadowRoot={addEventListener(){}}}};
+global.HTMLElement=class {attachShadow(){this.shadowRoot={host:{style:{}},querySelector(){return {addEventListener(){}}}}}};
 require('./custom_components/security_smart/panel.js');
 const p=new Panel();
 p.panel={config:{panel:'alarm.a',devices:['camera.a','binary_sensor.b']}};

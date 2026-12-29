@@ -9,13 +9,20 @@
           "devices": "Periferiche da mostrare",
           "zone_names": "Zone radio · una per riga, es. 01=Ingresso",
           "alarm_source": "DP 26 · messaggio di allarme (facoltativo)",
-          "notification_source": "DP 101 · notifica (facoltativo)"
+          "notification_source": "DP 101 · notifica (facoltativo)",
+          "check_away": "Totale · sensori che devono essere inattivi",
+          "check_home": "Parziale · sensori che devono essere inattivi",
+          "check_night": "Notte · solo se supportata",
+          "commands": "Abilita comandi Security Smart per amministratori",
+          "new_pin": "Nuovo PIN Security Smart (6–12 cifre, vuoto per mantenere)",
+          "repeat_pin": "Ripeti nuovo PIN"
         },
         "description": "Rilevate {count} entità candidate. Prime dieci — {preview}. Verifica la selezione, anche per altre sedi. Lascia vuoti i DP per usare la cache Tuya. Se usi già YAML, rimuovi prima il blocco sensor di Security Smart e riavvia."
       }
     },
     "error": {
-      "invalid_zones": "Usa 01=Ingresso senza ripetere il numero."
+      "invalid_zones": "Usa 01=Ingresso senza ripetere il numero.",
+      "pin": "Inserisci due PIN identici di 6–12 cifre per attivare i comandi."
     },
     "abort": {
       "already_configured": "Centrale già configurata"
@@ -30,13 +37,20 @@
           "devices": "Periferiche da mostrare",
           "zone_names": "Zone radio · una per riga, es. 01=Ingresso",
           "alarm_source": "DP 26 · messaggio di allarme (facoltativo)",
-          "notification_source": "DP 101 · notifica (facoltativo)"
+          "notification_source": "DP 101 · notifica (facoltativo)",
+          "check_away": "Totale · sensori che devono essere inattivi",
+          "check_home": "Parziale · sensori che devono essere inattivi",
+          "check_night": "Notte · solo se supportata",
+          "commands": "Abilita comandi Security Smart per amministratori",
+          "new_pin": "Nuovo PIN Security Smart (6–12 cifre, vuoto per mantenere)",
+          "repeat_pin": "Ripeti nuovo PIN"
         },
         "description": "Rilevate {count} entità candidate. Prime dieci — {preview}. Verifica la selezione, anche per altre sedi. Lascia vuoti i DP per usare la cache Tuya. Se usi già YAML, rimuovi prima il blocco sensor di Security Smart e riavvia."
       }
     },
     "error": {
-      "invalid_zones": "Usa 01=Ingresso senza ripetere il numero."
+      "invalid_zones": "Usa 01=Ingresso senza ripetere il numero.",
+      "pin": "Inserisci due PIN identici di 6–12 cifre per attivare i comandi."
     }
   }
 }

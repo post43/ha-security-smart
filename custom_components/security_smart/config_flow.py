@@ -6,8 +6,19 @@ from . import DOMAIN
 from .discovery import candidates, zones
 
 
-def form(flow, step, old, submitted):
+async def form(flow, step, old, submitted):
+    from .guard import valid, create
     errors = {}
+    saved = old.get("pin_hash")
+    if submitted is not None:
+        submitted = dict(submitted)
+        pin = submitted.pop("new_pin","")
+        repeat = submitted.pop("repeat_pin","")
+        if pin != repeat or (pin and not valid(pin)) or (submitted.get("commands") and not (pin or saved)):
+            errors["base"]="pin"
+            old,submitted = submitted,None
+        elif pin:
+            saved = await flow.hass.async_add_executor_job(create,pin)
     if submitted is not None:
         try:
             zones(submitted.get("zone_names",""))
@@ -15,6 +26,8 @@ def form(flow, step, old, submitted):
             errors["base"] = "invalid_zones"
         else:
             data = {"devices": [], **submitted}
+            if saved:
+                data["pin_hash"]=saved
             title = "Security Smart G30" if step == "user" else ""
             return flow.async_create_entry(title=title, data=data)
         old = submitted
@@ -30,6 +43,13 @@ def form(flow, step, old, submitted):
     for key in ("alarm_source","notification_source"):
         fields[vol.Optional(key)] = selector.EntitySelector(
             selector.EntitySelectorConfig(domain=["sensor","input_text"]))
+    for mode in ("away","home","night"):
+        fields[vol.Optional("check_"+mode)] = selector.EntitySelector(
+            selector.EntitySelectorConfig(multiple=True, domain="binary_sensor"))
+    fields[vol.Optional("commands",default=False)] = selector.BooleanSelector()
+    for key in ("new_pin","repeat_pin"):
+        fields[vol.Optional(key)] = selector.TextSelector(
+            selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
     schema = flow.add_suggested_values_to_schema(vol.Schema(fields), old)
     return flow.async_show_form(step_id=step, data_schema=schema, errors=errors,
         description_placeholders={"count":str(len(found)), "preview":", ".join(found[:10]) or "—"})
@@ -46,7 +66,7 @@ class SecurityFlow(config_entries.ConfigFlow, domain=DOMAIN):
         defaults = {"devices": found}
         if len(panels)==1:
             defaults["panel"] = next(iter(panels))
-        return form(self, "user", defaults, user_input)
+        return await form(self, "user", defaults, user_input)
 
     @staticmethod
     @callback
@@ -57,4 +77,4 @@ class SecurityFlow(config_entries.ConfigFlow, domain=DOMAIN):
 class SecurityOptions(config_entries.OptionsFlowWithReload):
     async def async_step_init(self, user_input=None):
         current = self.config_entry.options or self.config_entry.data
-        return form(self, "init", current, user_input)
+        return await form(self, "init", current, user_input)
