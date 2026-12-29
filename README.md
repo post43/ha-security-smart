@@ -1,4 +1,14 @@
-# Security Smart G30 · 0.1.0 sperimentale
+# Security Smart G30 · 0.1.1
+
+Integrazione sperimentale in lettura per Home Assistant. Decodifica i messaggi Tuya di una centrale TUGARD G30. Una zona memorizzata può appartenere a un allarme passato.
+
+## Installazione con HACS
+1. In HACS apri il menu ⋮ e scegli Repository personalizzati.
+2. Inserisci `https://github.com/post43/ha-security-smart` con tipo **Integrazione**.
+3. Cerca **Security Smart G30** e scarica il componente. In assenza di release scegli main.
+4. Segui la configurazione YAML dal punto 2 sotto. HACS installa solo il componente. Scarica separatamente il [package](examples/security_smart.yaml) e la [scheda](examples/scheda.yaml). La configurazione è YAML, senza procedura grafica.
+5. Se hai già copiato il componente manualmente conserva il package esistente, evitando duplicati.
+
 Prima di installare, sostituisci gli ID di esempio nei due file in `examples/` con quelli della tua installazione. Il componente non richiede il file diagnostico. Non caricare diagnostiche o credenziali nelle issue.
 ## Installazione su Home Assistant OS
 1. Fai un backup. Copia la directory security_smart da custom_components in /config/custom_components/ mantenendo manifest.json direttamente dentro security_smart.
