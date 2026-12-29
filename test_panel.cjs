@@ -21,3 +21,9 @@ assert.match(p.last,/Allarme in corso/);
 delete states['alarm.a'];
 p.hass={states};
 assert.match(p.last,/<h1>Non disponibile/);
+// A synchronous custom element constructor cannot add attributes to its host.
+assert.deepEqual(p.shadowRoot.host.style,{});
+p.filter='Senza dati';
+p.paint();
+assert.match(p.last,/camera\.a/);
+assert.doesNotMatch(p.last,/binary_sensor\.b/);

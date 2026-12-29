@@ -1,3 +1,6 @@
+## 0.3.1
+Corretto il pannello vuoto in Chrome spostando lo stile nello Shadow DOM. Aggiunto il filtro Senza dati. Card compatibile 0.3.0.
+
 ## 0.3.0
 Comandi amministrativi facoltativi, PIN, controlli per profilo, elenco zone, tastierino e API per la card. Test simulati, collaudo con hardware da eseguire.
 

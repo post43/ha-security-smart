@@ -1,7 +1,7 @@
 {
   "domain": "security_smart",
   "name": "Security Smart G30",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "codeowners": [
     "@post43"
   ],

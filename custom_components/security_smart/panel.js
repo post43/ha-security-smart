@@ -110,11 +110,11 @@ class SecuritySmart extends HTMLElement {
   constructor(){
     super();
     this.attachShadow({mode:'open'});
-    this.shadowRoot.innerHTML='<div style="padding:14px;max-width:980px;margin:auto"><security-smart-card></security-smart-card></div><div id="body"></div>';
+    this.shadowRoot.innerHTML='<style>:host{display:block;height:100%;overflow:auto}</style><div style="padding:14px;max-width:980px;margin:auto"><security-smart-card></security-smart-card></div><div id="body"></div>';
     this.card=this.shadowRoot.querySelector('security-smart-card');
     this.body=this.shadowRoot.querySelector('#body');
     
-    this.shadowRoot.host.style.cssText='display:block;height:100%;overflow:auto';
+
     this.filter='Tutte';
     this.body.addEventListener('click',e=>{
       const b=e.target.closest('button');
@@ -138,8 +138,8 @@ class SecuritySmart extends HTMLElement {
       const active=s?.state==='on'&&id.startsWith('binary_sensor.');
       return {id,group,name:s?.attributes.friendly_name||id,text,level:missing(s)?'warn':active?'alert':''};
     });
-    const filters=['Tutte',...new Set(data.map(d=>d.group)),'Da verificare'];
-    const rows=data.filter(d=>this.filter==='Tutte'||this.filter===d.group||(this.filter==='Da verificare'&&d.level));
+    const filters=['Tutte',...new Set(data.map(d=>d.group)),'Senza dati','Da verificare'];
+    const rows=data.filter(d=>this.filter==='Tutte'||this.filter===d.group||(this.filter==='Senza dati'&&d.level==='warn')||(this.filter==='Da verificare'&&d.level));
     const msg=s=>esc(missing(s)?s?.attributes.diagnosi||'Dato assente':s.state);
     const html=`<style>
     :host{display:block;height:100%;overflow:auto;background:var(--primary-background-color,#f3f6fa);color:var(--primary-text-color,#19324a);font:15px system-ui}

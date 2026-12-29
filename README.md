@@ -1,4 +1,4 @@
-# Security Smart G30 · 0.3.0
+# Security Smart G30 · 0.3.1
 
 Integrazione sperimentale con comandi facoltativi per Home Assistant. Decodifica i messaggi Tuya di una centrale TUGARD G30. Una zona memorizzata può appartenere a un allarme passato.
 
@@ -16,7 +16,7 @@ Aggiornando da 0.2.0 riavvia e apri Configura. I comandi sono disabilitati inizi
 Per Totale, Parziale e Notte scegli i sensori binari da controllare prima di inserire. Tutti devono essere off. Liste vuote non impongono verifiche. La modalità Notte è mostrata solo se dichiarata. Questi controlli non modificano le zone fisiche, non generano allarmi successivi e non impediscono il disinserimento. Gli stati aggiornati dipendono dall'integrazione della centrale. Se manca conferma verifica il pannello fisico. Nessuna ripetizione automatica.
 
 ## Card Lovelace
-Il tastierino è incluso nel pannello. Per aggiungerlo alle plance installa anche [Security Smart Card](https://github.com/post43/security-smart-card). Aggiorna entrambi i repository insieme e ricarica il browser.
+Il tastierino è incluso nel pannello. Per aggiungerlo alle plance installa anche [Security Smart Card](https://github.com/post43/security-smart-card). La versione 0.3.1 del componente usa la card 0.3.0. Dopo gli aggiornamenti chiudi le vecchie schede e ricarica il browser.
 
 ## Aggiornamento dalla 0.1.x
 Per conservare la modalità YAML lascia il package e non aggiungere la configurazione grafica. Per passare al pannello grafico salva il package, rimuovi soltanto il blocco sensor relativo alla piattaforma security_smart, riavvia e reinserisci le zone nel modulo. Puoi mantenere l'automazione del registro. Il pannello non richiede la scheda Lovelace. La vista Video mostra lo stato delle entità senza avviare lo streaming. La restrizione amministrativa riguarda il pannello, non i permessi delle singole entità.
