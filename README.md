@@ -1,4 +1,4 @@
-# Security Smart G30 · 0.1.1
+# Security Smart G30 · 0.2.0
 
 Integrazione sperimentale in lettura per Home Assistant. Decodifica i messaggi Tuya di una centrale TUGARD G30. Una zona memorizzata può appartenere a un allarme passato.
 
@@ -6,9 +6,14 @@ Integrazione sperimentale in lettura per Home Assistant. Decodifica i messaggi T
 1. In HACS apri il menu ⋮ e scegli Repository personalizzati.
 2. Inserisci `https://github.com/post43/ha-security-smart` con tipo **Integrazione**.
 3. Cerca **Security Smart G30** e scarica il componente. In assenza di release scegli main.
-4. Segui la configurazione YAML dal punto 2 sotto. HACS installa solo il componente. Scarica separatamente il [package](examples/security_smart.yaml) e la [scheda](examples/scheda.yaml). La configurazione è YAML, senza procedura grafica.
-5. Se hai già copiato il componente manualmente conserva il package esistente, evitando duplicati.
+4. Riavvia Home Assistant. Vai in **Impostazioni → Dispositivi e servizi → Aggiungi integrazione → Security Smart G30**.
+5. Seleziona una centrale e verifica le periferiche suggerite. Rimuovi quelle di altri impianti. Assegna un nome a ogni zona con una riga come `01=Ingresso`. I due sensori sorgente sono facoltativi.
+6. Apri **Security Smart** dalla barra laterale come amministratore. Per modificare la selezione usa **Configura** nella pagina dell'integrazione. Le nuove entità sono selezionabili dopo l'aggiunta a Home Assistant. La preselezione automatica avviene soltanto alla prima configurazione.
 
+## Aggiornamento dalla 0.1.x
+Per conservare la modalità YAML lascia il package e non aggiungere la configurazione grafica. Per passare al pannello grafico salva il package, rimuovi soltanto il blocco sensor relativo alla piattaforma security_smart, riavvia e reinserisci le zone nel modulo. Puoi mantenere l'automazione del registro. Il pannello non richiede la scheda Lovelace. La vista Video mostra lo stato delle entità senza avviare lo streaming. La restrizione amministrativa riguarda il pannello, non i permessi delle singole entità.
+
+## Alternativa YAML
 Prima di installare, sostituisci gli ID di esempio nei due file in `examples/` con quelli della tua installazione. Il componente non richiede il file diagnostico. Non caricare diagnostiche o credenziali nelle issue.
 ## Installazione su Home Assistant OS
 1. Fai un backup. Copia la directory security_smart da custom_components in /config/custom_components/ mantenendo manifest.json direttamente dentro security_smart.
@@ -25,3 +30,5 @@ La fonte automatica legge gli attributi del pannello e, se possibile, la cache p
 L'evento security_smart_message_changed segnala variazioni del testo, non intrusioni. Il primo campione e il ritorno dopo dati mancanti non generano eventi. Testi identici o brevi possono sfuggire. Il registro usa solo le transizioni osservate del pannello verso triggered da stati noti. Nessuna attribuzione automatica alla zona memorizzata. Storico soggetto a Recorder e filtri. Non sono previsti comandi alla centrale, avvisi esterni o gestione delle sirene. Conserva attivi i sistemi autonomi.
 ## Test locale facoltativo
 Esegui `python3 test_decoder.py` dalla radice del progetto. I dati sono sintetici.
+
+Test aggiuntivi con `python3 test_discovery.py` e `node test_panel.cjs`.

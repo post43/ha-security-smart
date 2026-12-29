@@ -1,0 +1,42 @@
+{
+  "title": "Security Smart G30",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Security Smart G30",
+        "data": {
+          "panel": "Centrale",
+          "devices": "Periferiche da mostrare",
+          "zone_names": "Zone radio · una per riga, es. 01=Ingresso",
+          "alarm_source": "DP 26 · messaggio di allarme (facoltativo)",
+          "notification_source": "DP 101 · notifica (facoltativo)"
+        },
+        "description": "Rilevate {count} entità candidate. Prime dieci — {preview}. Verifica la selezione, anche per altre sedi. Lascia vuoti i DP per usare la cache Tuya. Se usi già YAML, rimuovi prima il blocco sensor di Security Smart e riavvia."
+      }
+    },
+    "error": {
+      "invalid_zones": "Usa 01=Ingresso senza ripetere il numero."
+    },
+    "abort": {
+      "already_configured": "Centrale già configurata"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Security Smart G30",
+        "data": {
+          "panel": "Centrale",
+          "devices": "Periferiche da mostrare",
+          "zone_names": "Zone radio · una per riga, es. 01=Ingresso",
+          "alarm_source": "DP 26 · messaggio di allarme (facoltativo)",
+          "notification_source": "DP 101 · notifica (facoltativo)"
+        },
+        "description": "Rilevate {count} entità candidate. Prime dieci — {preview}. Verifica la selezione, anche per altre sedi. Lascia vuoti i DP per usare la cache Tuya. Se usi già YAML, rimuovi prima il blocco sensor di Security Smart e riavvia."
+      }
+    },
+    "error": {
+      "invalid_zones": "Usa 01=Ingresso senza ripetere il numero."
+    }
+  }
+}

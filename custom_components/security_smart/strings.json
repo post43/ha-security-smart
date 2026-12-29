@@ -1,0 +1,42 @@
+{
+  "title": "Security Smart G30",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Security Smart G30",
+        "data": {
+          "panel": "Panel",
+          "devices": "Devices to display",
+          "zone_names": "Radio zones · one per line, e.g. 01=Entrance",
+          "alarm_source": "DP 26 · alarm message (optional)",
+          "notification_source": "DP 101 · notification (optional)"
+        },
+        "description": "Found {count} candidates. First ten — {preview}. Review all sites. Leave DP fields empty for the Tuya cache. Remove any existing Security Smart YAML sensor block and restart before switching."
+      }
+    },
+    "error": {
+      "invalid_zones": "Use 01=Entrance with unique numbers."
+    },
+    "abort": {
+      "already_configured": "Already configured"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Security Smart G30",
+        "data": {
+          "panel": "Panel",
+          "devices": "Devices to display",
+          "zone_names": "Radio zones · one per line, e.g. 01=Entrance",
+          "alarm_source": "DP 26 · alarm message (optional)",
+          "notification_source": "DP 101 · notification (optional)"
+        },
+        "description": "Found {count} candidates. First ten — {preview}. Review all sites. Leave DP fields empty for the Tuya cache. Remove any existing Security Smart YAML sensor block and restart before switching."
+      }
+    },
+    "error": {
+      "invalid_zones": "Use 01=Entrance with unique numbers."
+    }
+  }
+}

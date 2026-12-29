@@ -16,6 +16,12 @@ PLATFORM_SCHEMA = PLATFORM_SCHEMA.extend({
     vol.Optional("notification_source"): cv.entity_id,
 })
 
+async def async_setup_entry(hass, entry, async_add_entities):
+    from .discovery import zones
+    cfg = entry.options or entry.data
+    await async_setup_platform(hass, {**cfg, "zones": zones(cfg.get("zone_names",""))}, async_add_entities)
+
+
 async def async_setup_platform(hass, config, async_add_entities, discovery_info=None):
     async_add_entities([Message(config,k,n) for k,n in [
         ("alarm_msg","G30 messaggio allarme"),

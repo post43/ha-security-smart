@@ -1,5 +1,8 @@
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).parent / "custom_components/security_smart"))
 import base64
-from custom_components.security_smart.decoder import decode, zone, Changes
+from decoder import decode, zone, Changes
 
 def encoded(msg):
     return base64.b64encode(msg.encode("utf-16-be")).decode()

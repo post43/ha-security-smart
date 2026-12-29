@@ -1,0 +1,38 @@
+"""Security Smart. Single read-only dashboard."""
+from pathlib import Path
+from homeassistant.components import frontend, panel_custom
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.const import Platform
+
+DOMAIN = "security_smart"
+PATH = "security-smart"
+URL = "/security-smart-assets/panel.js"
+PLATFORMS = [Platform.SENSOR]
+
+
+async def async_setup_entry(hass, entry):
+    if not hass.data.get(DOMAIN + "_assets"):
+        await hass.http.async_register_static_paths([
+            StaticPathConfig(URL, str(Path(__file__).with_name("panel.js")), False)
+        ])
+        hass.data[DOMAIN + "_assets"] = True
+    cfg = entry.options or entry.data
+    await panel_custom.async_register_panel(
+        hass, frontend_url_path=PATH, webcomponent_name="security-smart-panel",
+        sidebar_title="Security Smart", sidebar_icon="mdi:shield-home-outline",
+        module_url=URL + "?v=0.2.0", require_admin=True,
+        config={k: cfg[k] for k in ("panel","devices")},
+    )
+    try:
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    except Exception:
+        frontend.async_remove_panel(hass, PATH)
+        raise
+    return True
+
+
+async def async_unload_entry(hass, entry):
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    frontend.async_remove_panel(hass, PATH)
+    return True

@@ -1,3 +1,6 @@
+## 0.2.0
+Configurazione grafica singola, selezione periferiche, zone e sorgenti DP modificabili, pannello amministrativo in lettura. YAML alternativo.
+
 ## 0.1.1
 Aggiunti metadati HACS, icona e guida alla configurazione YAML.
 

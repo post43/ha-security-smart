@@ -1,7 +1,7 @@
 {
   "domain": "security_smart",
   "name": "Security Smart G30",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "codeowners": [
     "@post43"
   ],
@@ -10,5 +10,12 @@
     "tuya"
   ],
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/post43/ha-security-smart/issues"
+  "issue_tracker": "https://github.com/post43/ha-security-smart/issues",
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http",
+    "panel_custom"
+  ],
+  "single_config_entry": true
 }
