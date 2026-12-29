@@ -95,7 +95,10 @@ class Message(SensorEntity):
             except (AttributeError,KeyError,TypeError,RuntimeError):
                 attrs["diagnosi"]="Cache non compatibile"
         code = zone(msg) if self.key=="alarm_msg" else None
-        attrs.update(zona=code,nome_zona=self.zones.get(code))
+        from .discovery import zones
+        cfg = self.hass.data.get("security_smart_active")
+        mapping = zones(cfg.get("zone_names","")) if cfg and cfg["panel"] == self.panel else self.zones
+        attrs.update(zona=code,nome_zona=mapping.get(code))
         self._attr_extra_state_attributes=attrs
         self._attr_native_value=msg
         if self.track.observe(msg):

@@ -1,3 +1,6 @@
+## 0.4.0
+Nuovo pannello, editor zone RF, registro locale, diagnostica video e antincendio. Aggiornare anche la card e ricaricare il browser.
+
 ## 0.3.1
 Corretto il pannello vuoto in Chrome spostando lo stile nello Shadow DOM. Aggiunto il filtro Senza dati. Card compatibile 0.3.0.
 

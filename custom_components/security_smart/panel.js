@@ -1,4 +1,4 @@
-/* Security Smart Card 0.3.0 */
+/* Security Smart Card 0.4.0 */
 {
 const names={away:'Totale',home:'Parziale',night:'Notte',disarm:'Disinserisci'};
 const states={armed_away:'Totale',armed_home:'Parziale',armed_night:'Notte',pending:'In attesa',arming:'Inserimento',disarming:'Disinserimento',disarmed:'Disinserito',triggered:'Allarme in corso',unavailable:'Non disponibile',unknown:'Sconosciuto'};
@@ -12,7 +12,7 @@ class SmartCard extends HTMLElement {
     this.shadowRoot.addEventListener('click',e=>this.clickKey(e.target.closest('button')?.dataset.k));
     this.shadowRoot.addEventListener('keydown',e=>{if(e.key==='Escape')this.cancel()});
   }
-  setConfig(config){this.opts=config;this.render()}
+  setConfig(config){this.opts=config;if(config.read_only)this.cancel();this.render()}
   set hass(h){
     const changed=this.h?.user?.id!==h.user?.id||this.h?.connection!==h.connection;
     this.h=h;
@@ -28,7 +28,7 @@ class SmartCard extends HTMLElement {
       const data=await this.h.callWS({type:'security_smart/info'});
       if(ticket!==this.ticket)return;
       this.info=data;this.note='';
-    }catch{if(ticket!==this.ticket)return;this.info=null;this.note='Configura Security Smart 0.3.0 in Home Assistant'}
+    }catch{if(ticket!==this.ticket)return;this.info=null;this.note='Configura Security Smart 0.4.0 in Home Assistant'}
     this.render();
   }
   cancel(){clearTimeout(this.timer);this.mode=null;this.note='';this.render()}
@@ -38,6 +38,7 @@ class SmartCard extends HTMLElement {
     if(k==='cancel'){this.cancel();return}
     if(k==='zones'){this.open=!this.open;this.render();return}
     if(Object.hasOwn(names,k)){
+      if(this.opts.read_only||!this.info?.enabled)return;
       this.note='';this.mode=k;this.expected=this.h.states[this.info.panel]?.state;
       clearTimeout(this.timer);this.timer=setTimeout(()=>this.cancel(),45000);
       this.render();return;
@@ -49,7 +50,7 @@ class SmartCard extends HTMLElement {
     else if(/^\d$/.test(k)&&input.value.length<12)input.value+=k;
   }
   async send(input){
-    if(!this.mode||(this.pending&&this.mode!=='disarm')||!/^\d{6,12}$/.test(input.value)){input.reportValidity();return}
+    if(this.opts.read_only||!this.info?.enabled||!this.mode||(this.pending&&this.mode!=='disarm')||!/^\d{6,12}$/.test(input.value)){input.reportValidity();return}
     clearTimeout(this.wait);this.pending=null;
     const mode=this.mode, panel=this.info.panel, expected=this.expected;
     const request={type:'security_smart/command',mode,panel,expected,pin:input.value};
@@ -76,6 +77,8 @@ class SmartCard extends HTMLElement {
     const alarm=cfg&&Object.values(all).find(s=>s.attributes.centrale===cfg.panel&&s.attributes.dp===26);
     const zone=alarm?.attributes.zona;
     const controls=cfg?.enabled&&this.opts.read_only!==true;
+    const compact=this.opts.compact===true;
+    const fire=cfg?.devices.filter(id=>['smoke','carbon_monoxide','gas','heat'].includes(all[id]?.attributes.device_class)&&all[id]?.state==='on')||[];
     const html=`<style>
     :host{display:block;color:var(--primary-text-color,#17314a);font:14px system-ui}
     ha-card{display:block;padding:16px;border-radius:18px;background:var(--card-background-color,#fff)}
@@ -88,11 +91,20 @@ class SmartCard extends HTMLElement {
     .keys{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:290px;margin:12px auto}
     .keys button{font-size:18px}input{width:100%;box-sizing:border-box;text-align:center;letter-spacing:5px;margin-top:8px}
     p{overflow-wrap:anywhere;line-height:1.45}button:active{background:#90cfc655}footer{margin-top:14px}
-    </style><ha-card><div class="row"><b>${safe(this.opts.title||'Security Smart')}</b>${!this.mode?btn('refresh','Aggiorna',this.sending):''}</div>
+    *{box-sizing:border-box}
+    ha-card{background:radial-gradient(ellipse at 12% 9%,#193345,transparent 58%),linear-gradient(145deg,#111e30,#0b1421);color:#f2f7ff;border:1px solid #33475b;border-radius:22px}
+    .hero{background:#ffffff08;border-left-color:#4fe4cd}.hero.danger,.fire{background:#87223b;border-color:#ffadb9}.hero.fault{background:#593f22}
+    button{border-color:#ffffff30;flex:1 1 auto}button[data-k=refresh],button[data-k=zones]{flex:none;font-size:12px}
+    button[data-k=away],button[data-k=send]{background:#4fe4cd;color:#072739;font-weight:650}
+    .fire{padding:10px;border-radius:12px}input{border-color:#74c6ff}input::placeholder{color:#a1b6ca}
+    .compact{padding:11px}.compact .hero{margin:8px 0;padding:9px}.compact strong{font-size:20px}.compact footer{margin-top:7px}
+    [role=status]:empty{display:none}strong{font-variant-numeric:tabular-nums}
+    </style><ha-card class="${compact?'compact':''}"><div class="row"><b>${safe(this.opts.title||'Security Smart')}</b>${!this.mode?btn('refresh','Aggiorna',this.sending):''}</div>
     ${cfg?`<div class="hero ${state==='triggered'?'danger':['unknown','unavailable'].includes(state)?'fault':''}"><small>${safe(panel?.attributes.friendly_name||cfg.panel)}</small><strong>${safe(states[state]||state)}</strong><small>${cfg.devices.length} periferiche · ${cfg.devices.filter(id=>!all[id]||['unknown','unavailable'].includes(all[id].state)).length} senza dati</small></div>
+    ${fire.length?'<p class="fire" role="alert">Rilevazione attiva · '+fire.map(id=>safe(all[id].attributes.friendly_name||id)).join(', ')+'</p>':''}
     ${this.mode?`<b>Conferma · ${names[this.mode]}</b><input type="password" aria-label="PIN Security Smart" inputmode="numeric" required pattern="[0-9]{6,12}" maxlength="12" autocomplete="off" placeholder="PIN"><div class="keys">${[1,2,3,4,5,6,7,8,9].map(n=>btn(n,n)).join('')}${btn('back','⌫')}${btn(0,0)}${btn('cancel','Esci')}</div><div class="row">${btn('cancel','Annulla')}${btn('send','Conferma')}</div>`:
     controls?`<div class="row">${modes.map(m=>btn(m,names[m],!!(this.sending||(this.pending&&m!=='disarm')||blocked(m).length))).join('')}</div>${modes.map(m=>blocked(m).length?`<p>${names[m]} · controlla ${blocked(m).map(id=>safe(all[id]?.attributes.friendly_name||id)).join(', ')}</p>`:'').join('')}`:'<small>Sola lettura</small>'}
-    ${!this.mode?`<footer class="row"><small>Memoria RF · ${zone?'zona '+safe(zone):'nessuna zona'}</small>${btn('zones',this.open?'Chiudi zone':'Zone RF')}</footer>
+    ${!this.mode&&this.opts.show_zones!==false?`<footer class="row"><small>Memoria RF · ${zone?'zona '+safe(zone):'nessuna zona'}</small>${btn('zones',this.open?'Chiudi zone':'Zone RF')}</footer>
     ${this.open?Object.entries(cfg.zones).map(([z,n])=>`<p>${safe(z)} · ${safe(n)}</p>`).join('')||'<p>Nessuna zona configurata</p>':''}`:''}`:''}
     <p role="status">${safe(this.note)}</p></ha-card>`;
     if(this.last!==html){this.last=html;this.shadowRoot.innerHTML=html}
@@ -102,70 +114,143 @@ if(!customElements.get('security-smart-card'))customElements.define('security-sm
 window.customCards=window.customCards||[];
 if(!window.customCards.some(c=>c.type==='security-smart-card'))window.customCards.push({type:'security-smart-card',name:'Security Smart',description:'Centrale G30, profili e zone RF'});
 }
-
-const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels = {armed_home:'Parziale',armed_away:'Totale',armed_night:'Notturno',disarmed:'Disinserito',triggered:'Allarme in corso',pending:'In attesa',arming:'Inserimento',unavailable:'Non disponibile',unknown:'Sconosciuto',idle:'In attesa',on:'Attivo',off:'Inattivo'};
-const missing = s => !s || ['unknown','unavailable'].includes(s.state);
-class SecuritySmart extends HTMLElement {
-  constructor(){
-    super();
-    this.attachShadow({mode:'open'});
-    this.shadowRoot.innerHTML='<style>:host{display:block;height:100%;overflow:auto}</style><div style="padding:14px;max-width:980px;margin:auto"><security-smart-card></security-smart-card></div><div id="body"></div>';
-    this.card=this.shadowRoot.querySelector('security-smart-card');
-    this.body=this.shadowRoot.querySelector('#body');
-    
-
-    this.filter='Tutte';
-    this.body.addEventListener('click',e=>{
-      const b=e.target.closest('button');
-      if(!b)return;
-      if(b.dataset.filter){this.filter=b.dataset.filter;this.paint()}
-      else this.dispatchEvent(new CustomEvent('hass-toggle-menu',{bubbles:true,composed:true}));
-    });
+{
+const esc=v=>String(v??'').replace(/[<>&"']/g,t=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[t]));
+const labels={armed_away:'Totale',armed_home:'Parziale',armed_night:'Notte',disarmed:'Disinserito',arming:'Inserimento',pending:'In attesa',triggered:'Allarme in corso',unavailable:'Non disponibile',unknown:'Sconosciuto',idle:'In attesa',on:'Attivo',off:'Inattivo'};
+const fireClasses=['smoke','carbon_monoxide','gas','heat'];
+const missing=s=>!s||['unknown','unavailable'].includes(s.state);
+const css=`
+:host{display:block;height:100%;overflow:auto;background:#0a1320;color:#f2f7ff;font:14px/1.45 var(--primary-font-family,system-ui);--muted:#a1b6ca;--mint:#4fe4cd;--sky:#74c6ff;--line:#ffffff1a;--amber:#ffb77c}
+*{box-sizing:border-box}main{max-width:1220px;margin:auto;padding:clamp(12px,3vw,34px)}
+header,.line,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,.line{justify-content:space-between}
+header{margin-bottom:20px}header b{font-size:18px}button,a,input,select{border:1px solid var(--line);border-radius:12px;padding:10px 14px;color:inherit;background:#132438;font:inherit;min-height:44px;cursor:pointer;text-decoration:none}
+button:hover,a:hover{border-color:var(--sky)}button:focus-visible,input:focus-visible{outline:2px solid var(--sky)}
+button[aria-pressed=true],button.save{background:var(--mint);color:#092139;font-weight:650}button:disabled{opacity:.55}
+.hero,.grid,.metrics{display:grid;gap:13px}.hero{grid-template-columns:1.1fr 1fr}.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr))}
+.metrics{grid-template-columns:repeat(3,1fr);margin:16px 0}.metrics button{text-align:left;padding:14px;background:#102033}
+.metrics strong{display:block;font-size:25px;font-variant-numeric:tabular-nums}article,.box{background:linear-gradient(130deg,#14263a,#101c2c);border-radius:18px;border:1px solid var(--line);padding:17px;overflow-wrap:anywhere;min-width:0}
+article b{display:block;margin:4px 0;font-size:16px}.warm,.warn strong{color:var(--amber)}.alert strong,.red{color:#ff97a8}.alert{border-color:#cd6077}.warn{border-color:#906443}
+strong{color:var(--mint)}small,.muted,time{color:var(--muted);font-size:13px}small{display:block}h1{font-size:23px;margin:6px 0}h2{font-size:18px;margin:18px 0 12px}
+nav{margin:14px 0}nav button{flex:1 0 auto}p{margin:7px 0 14px}.line{padding:10px 0;border-bottom:1px solid var(--line)}
+.line span{flex:1 1 140px}.line:last-child{border:0}.fields{display:grid;gap:9px;grid-template-columns:85px 1fr auto;margin-bottom:8px}
+input{width:100%;min-width:0;background:#091828}#notice{color:var(--amber)}#notice:empty{display:none}
+@media(max-width:740px){.hero{grid-template-columns:1fr}.metrics{gap:5px}.metrics button{padding:8px;font-size:12px}nav button{padding:8px 11px}header b{font-size:15px}.fields{grid-template-columns:66px 1fr auto}}
+`;
+class SecuritySmart extends HTMLElement{
+ constructor(){
+  super();this.attachShadow({mode:'open'});
+  this.shadowRoot.innerHTML=`<style>${css}</style><main><header><div class="line"><button data-act="menu" aria-label="Menu">☰</button><b>Security Smart</b></div><div><button data-act="refresh">Aggiorna</button> <a href="/config/integrations/integration/security_smart">Configura</a></div></header>
+  <div class="hero"><security-smart-card></security-smart-card><div class="box" id="memory"></div></div>
+  <p id="notice" role="status"></p><div id="body"></div><div id="editor" hidden></div></main>`;
+  this.el=id=>this.shadowRoot.querySelector('#'+id);
+  this.card=this.shadowRoot.querySelector('security-smart-card');
+  this.card.setConfig?.({title:'Centrale',show_zones:false});
+  this.tab='Impianto';this.filter='Tutte';this.data={rows:[],groups:[],zone_names:''};
+  this.shadowRoot.addEventListener?.('click',e=>{const b=e.target.closest('button');if(b)this.action(b)});
+ }
+ set panel(p){this.cfg=p.config;this.paint()}
+ set hass(h){const first=this.h?.connection!==h.connection;this.h=h;this.card.hass=h;this.paint();if(first&&h.user?.is_admin)this.load()}
+ connectedCallback(){this.timer=setInterval(()=>{if(!document.hidden)this.load()},15000);if(this.h)this.load()}
+ disconnectedCallback(){clearInterval(this.timer);this.request=null}
+ async load(){
+  if(!this.h?.user?.is_admin||this.request)return;
+  const request=this.request={};
+  try{
+   const data=await this.h.callWS({type:'security_smart/dashboard'});
+   if(this.request!==request)return;
+   if(this.data.zone_names!==data.zone_names&&!this.dirty)this.editing=false;this.data=data;this.error='';this.paint();
+  }catch{this.error='Dati aggiuntivi non disponibili. Verifica la versione del componente.';this.paint()}
+  finally{if(this.request===request)this.request=null}
+ }
+ async action(b){
+  const {act,tab,filter}=b.dataset;
+  if(act==='menu')return this.dispatchEvent(new CustomEvent('hass-toggle-menu',{bubbles:true,composed:true}));
+  if(act==='refresh'){this.card.load?.();return this.load()}
+  if(tab||filter){
+   if(this.dirty&&tab!=='Zone'&&!confirm('Abbandonare le modifiche alle zone?'))return;
+   if(tab!=='Zone'){this.dirty=false;this.editing=false}
+   this.tab=tab||'Impianto';this.filter=filter||'Tutte';this.paint();
+   if(this.tab==='Registro')this.load();return;
   }
-  set panel(p){this.cfg=p.config;this.paint()}
-  set hass(h){this.h=h;this.card.hass=h;this.paint()}
-  paint(){
-    if(!this.h||!this.cfg?.panel)return;
-    const {panel,devices=[]}=this.cfg, states=this.h.states, central=states[panel];
-    const sensors=Object.values(states).filter(s=>s.attributes.centrale===panel);
-    const dp=n=>sensors.find(s=>s.attributes.dp===n);
-    const alarm=dp(26);
-    const data=devices.map(id=>{
-      const s=states[id],dc=s?.attributes.device_class;
-      const group=id.startsWith('camera.')?'Video':['smoke','gas','carbon_monoxide','moisture','tamper','safety'].includes(dc)?'Sicurezza':['door','window','opening','garage_door','motion','occupancy'].includes(dc)?'Accessi':'Altro';
-      const text=!s?'Non disponibile':labels[s.state]||this.h.formatEntityState?.(s)||s.state;
-      const active=s?.state==='on'&&id.startsWith('binary_sensor.');
-      return {id,group,name:s?.attributes.friendly_name||id,text,level:missing(s)?'warn':active?'alert':''};
-    });
-    const filters=['Tutte',...new Set(data.map(d=>d.group)),'Senza dati','Da verificare'];
-    const rows=data.filter(d=>this.filter==='Tutte'||this.filter===d.group||(this.filter==='Senza dati'&&d.level==='warn')||(this.filter==='Da verificare'&&d.level));
-    const msg=s=>esc(missing(s)?s?.attributes.diagnosi||'Dato assente':s.state);
-    const html=`<style>
-    :host{display:block;height:100%;overflow:auto;background:var(--primary-background-color,#f3f6fa);color:var(--primary-text-color,#19324a);font:15px system-ui}
-    header{display:flex;align-items:center;gap:12px;padding:12px;background:var(--card-background-color,white)}
-    button{cursor:pointer;background:var(--card-background-color,white);color:inherit;border:1px solid var(--divider-color,#d7e0e6);border-radius:24px;padding:10px 15px;font:inherit}
-    button[aria-pressed=true]{background:#12645f;color:white}main{max-width:980px;margin:auto;padding:20px}
-    section,article{background:var(--card-background-color,white);border-radius:18px;padding:19px;min-width:0;overflow-wrap:anywhere}
-    section{background:#12354c;color:white;border-left:7px solid #55d7bd}h1{font-size:30px;margin:6px 0}h2{font-size:19px;margin:24px 0 12px}
-    small{opacity:.83;display:block;margin:5px 0}nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
-    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:10px}
-    .warn{border-left:6px solid #ebaa39}.alert{border-left:6px solid #ec5862}section.alert{background:#912938}
-    strong{display:block;margin-top:8px}article b{font-size:16px}a{color:var(--primary-color,#147379)}
-    </style>
-    <header><button aria-label="Menu">☰</button><b>Security Smart</b></header>
-    <main><section class="${missing(central)?'warn':central.state==='triggered'?'alert':''}">
-    <small>CENTRALE · ${esc(central?.attributes.friendly_name||panel)}</small>
-    <h1>${esc(central?labels[central.state]||central.state:'Non disponibile')}</h1>
-    ${data.length} periferiche · ${data.filter(d=>d.level==='warn').length} senza dati · ${data.filter(d=>d.level==='alert').length} sensori attivi</section>
-    <h2>Periferiche</h2><nav>${filters.map(f=>`<button data-filter="${f}" aria-pressed="${this.filter===f}">${f}</button>`).join('')}</nav>
-    <div class="grid">${rows.map(d=>`<article class="${d.level}"><small>${d.group}</small><b>${esc(d.name)}</b><strong>${esc(d.text)}</strong><small>${esc(d.id)}</small></article>`).join('')||'Nessuna periferica nella selezione.'}</div>
-    <h2>Memoria G30</h2><p>I messaggi possono riferirsi a eventi precedenti.</p>
-    <div class="grid"><article><small>DP 26 · Allarme memorizzato</small>${msg(alarm)}
-    <strong>Zona ${esc(alarm?.attributes.zona||'—')} ${esc(alarm?.attributes.nome_zona)}</strong></article>
-    <article><small>DP 101 · Notifica memorizzata</small>${msg(dp(101))}</article></div>
-    <p><a href="/config/integrations/integration/security_smart">Configura Security Smart</a></p></main>`;
-    if(html!==this.last){this.last=html;this.body.innerHTML=html}
+  if(act==='add'){this.row('','');this.dirty=true}
+  if(act==='remove'){b.closest('.fields').remove();this.dirty=true}
+  if(act==='reset'){this.editing=false;this.dirty=false;this.paint()}
+  if(act==='save'){
+   const lines=[],seen=new Set(),editor=this.el('editor'),status=editor.querySelector('[role=status]');
+   for(const row of editor.querySelectorAll('.fields')){
+    const [num,name]=Array.from(row.querySelectorAll('input'),i=>i.value.trim());
+    if(!num&&!name)continue;
+    if(!/^\d{1,3}$/.test(num)||!name||seen.has(Number(num))){status.textContent='Verifica i nomi e i numeri duplicati.';return}
+    seen.add(Number(num));lines.push(num.padStart(2,'0')+'='+name);
+   }
+   if(!lines.length&&this.original&&!confirm('Rimuovere tutti i nomi locali delle zone?'))return;
+   const text=lines.join('\n');for(const field of editor.querySelectorAll('input,button'))field.disabled=true;
+   try{
+    const result=await this.h.callWS({type:'security_smart/zones',panel:this.cfg.panel,previous:this.original,text});
+    this.request=null;this.data.zone_names=result.zone_names;this.dirty=false;this.editing=false;this.paint();
+    this.el('editor').querySelector('[role=status]').textContent='Zone salvate in Home Assistant';this.card.load?.();
+   }catch(e){status.textContent=e.code==='conflict'?'Configurazione cambiata. Aggiorna e ripristina la lista.':'Salvataggio non riuscito. Controlla la configurazione.'}
+   finally{for(const field of editor.querySelectorAll('input,button'))field.disabled=false}
   }
+ }
+ row(num,name){
+  this.el('list').insertAdjacentHTML('beforeend',`<div class="fields"><input aria-label="Numero zona" inputmode="numeric" maxlength="3" placeholder="01" value="${esc(num)}"><input aria-label="Nome zona" maxlength="60" placeholder="Nome zona" value="${esc(name)}"><button data-act="remove" aria-label="Rimuovi zona">×</button></div>`);
+ }
+ editor(){
+  const target=this.el('editor');target.hidden=this.tab!=='Zone';
+  if(target.hidden||this.editing||!this.data.panel)return;
+  this.editing=true;this.original=this.data.zone_names;
+  target.innerHTML='<div class="box"><h2>Zone radio</h2><p class="muted">Assegna nomi locali ai numeri trasmessi dalla centrale. Le associazioni radio sulla G30 restano invariate.</p><div id="list"></div><div class="line"><button data-act="add">+ Zona</button><button data-act="reset">Ripristina lista</button><button class="save" data-act="save">Salva zone</button></div><p role="status"></p></div>';
+  target.oninput=()=>{this.dirty=true};
+  for(const line of this.original.split('\n').filter(l=>l.trim())){const [n,...name]=line.split('=');this.row(n.trim(),name.join('=').trim())}
+  if(!this.original)this.row('','');
+ }
+ paint(){
+  if(!this.h||!this.cfg?.panel)return;
+  const {panel,devices=[]}=this.cfg,states=this.h.states,central=states[panel];
+  const dp=n=>Object.values(states).find(s=>s.attributes.centrale===panel&&s.attributes.dp===n);
+  const a=dp(26),note=dp(101);
+  const msg=s=>esc(missing(s)?s?.attributes.diagnosi||'Dato assente':s.state);
+  this.el('memory').innerHTML=`<small>MEMORIA G30 · ULTIMI MESSAGGI</small><h2>DP 26 · Allarme memorizzato</h2>${msg(a)}<p><strong>Zona ${esc(a?.attributes.zona||'—')} ${esc(a?.attributes.nome_zona)}</strong></p><div class="line"><span>DP 101 · Notifica</span>${msg(note)}</div><small>La memoria può riferirsi a eventi precedenti.</small>`;
+  const describe=id=>{
+   const s=states[id],dc=s?.attributes.device_class;
+   const group=id.startsWith('camera.')?'Video':fireClasses.includes(dc)?'Antincendio':['door','window','opening','motion','occupancy'].includes(dc)?'Accessi':'Altro';
+   const level=missing(s)?'warn':s.state==='on'&&id.startsWith('binary_sensor.')?'alert':'';
+   const text=!s?'Non disponibile':this.h.formatEntityState?.(s)||labels[s.state]||s.state;
+   return {id,name:s?.attributes.friendly_name||id,group,text,level,dc};
+  };
+  const data=devices.map(describe),lost=data.filter(d=>d.level==='warn'),active=data.filter(d=>d.level==='alert');
+  const tabs=['Impianto','Zone','Registro','Video','Antincendio'];
+  const filters=['Tutte',...new Set(data.map(d=>d.group)),'Senza dati','Da verificare'];
+  const rows=data.filter(d=>this.filter==='Tutte'||this.filter===d.group||(this.filter==='Senza dati'&&d.level==='warn')||(this.filter==='Da verificare'&&d.level));
+  const tag=(k,t,selected)=>`<button data-${k}="${esc(t)}" aria-pressed="${selected===t}">${esc(t)}</button>`;
+  const tile=d=>`<article class="${d.level}"><small>${d.group}</small><b>${esc(d.name)}</b><strong>${esc(d.text)}</strong><small>${esc(d.id)}</small></article>`;
+  const line=d=>`<div class="line ${d.level}"><span>${esc(d.name)}<small>${esc(d.id)}</small></span><strong>${esc(d.text)}</strong></div>`;
+  let content='';
+  if(this.tab==='Impianto')content=`<nav>${filters.map(f=>tag('filter',f,this.filter)).join('')}</nav><div class="grid">${rows.map(tile).join('')||'Nessuna periferica nella selezione.'}</div>`;
+  if(this.tab==='Registro')content=`<h2>Ultimi 200 eventi locali</h2><p class="muted">Le zone proposte per orario sono ipotesi. La centrale può ripetere lo stesso messaggio senza aggiornare la memoria.</p><div class="box">${this.data.rows.map(r=>{
+   const time=new Date(r.time).toLocaleString('it-IT');
+   const name=r.kind==='rf'?'Memoria RF aggiornata':r.kind==='fire'?describe(r.entity).name+' · '+(r.value==='on'?'Rilevazione':'Rientro'):'Centrale · '+(labels[r.value]||r.value);
+   const detail=r.ambiguous?'Segnalazioni multiple':r.zone?(r.kind==='rf'?'Zona ':'Possibile zona ')+r.zone+' '+(r.name||''):r.value==='triggered'?'Zona non identificata':'';
+   return `<div class="line"><time>${esc(time)}</time><span>${esc(name)}</span><b>${esc(detail)}</b></div>`}).join('')||'Nessun evento registrato da questa versione.'}</div>`;
+  if(this.tab==='Video'||this.tab==='Antincendio'){
+   const video=this.tab==='Video',groups=this.data.groups.filter(g=>g.kind===(video?'video':'fire'));
+   const known=new Set(groups.flatMap(g=>g.ids));
+   for(const d of data)if(d.group===this.tab&&!known.has(d.id))groups.push({ids:[d.id]});
+   content=`<p class="muted">${video?'Stato delle entità associate. Nessun flusso viene aperto.':'Rilevatori e diagnostica. Uno stato assente richiede verifica sul dispositivo.'}</p><div class="grid">${groups.map(g=>{
+    const ds=g.ids.map(describe),lead=ds.find(d=>d.group===this.tab)||ds[0];
+    if(!lead)return '';
+    const live=ds.some(d=>d.id.startsWith('camera.')&&!missing(states[d.id]));
+    const movement=ds.some(d=>d.dc==='motion'&&d.level==='warn'||d.id.endsWith('_movimento')&&d.level==='warn');
+    const danger=ds.some(d=>fireClasses.includes(d.dc)&&d.level==='alert');
+    return `<article class="${danger?'alert':ds.some(d=>d.level==='warn')?'warn':''}"><b>${esc(lead.name)}</b>${live&&movement?'<p class="warm">Video disponibile · movimento senza dati</p>':''}${ds.map(line).join('')}</article>`}).join('')||'Nessun dispositivo associato.'}</div>`;
+  }
+  this.el('notice').textContent=this.error||'';
+  const html=`<div class="metrics"><button data-filter="Tutte"><strong>${data.length}</strong>Periferiche</button><button data-filter="Senza dati"><strong class="warm">${lost.length}</strong>Senza dati</button><button data-filter="Da verificare"><strong>${active.length+lost.length}</strong>Da verificare</button></div>
+  <nav>${tabs.map(t=>tag('tab',t,this.tab)).join('')}</nav>${content}`;
+  if(this.last!==html){this.last=html;this.el('body').innerHTML=html}
+  this.editor();
+ }
 }
 if(!customElements.get('security-smart-panel'))customElements.define('security-smart-panel',SecuritySmart);
+}

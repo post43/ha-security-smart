@@ -1,4 +1,4 @@
-# Security Smart G30 · 0.3.1
+# Security Smart G30 · 0.4.0
 
 Integrazione sperimentale con comandi facoltativi per Home Assistant. Decodifica i messaggi Tuya di una centrale TUGARD G30. Una zona memorizzata può appartenere a un allarme passato.
 
@@ -16,7 +16,7 @@ Aggiornando da 0.2.0 riavvia e apri Configura. I comandi sono disabilitati inizi
 Per Totale, Parziale e Notte scegli i sensori binari da controllare prima di inserire. Tutti devono essere off. Liste vuote non impongono verifiche. La modalità Notte è mostrata solo se dichiarata. Questi controlli non modificano le zone fisiche, non generano allarmi successivi e non impediscono il disinserimento. Gli stati aggiornati dipendono dall'integrazione della centrale. Se manca conferma verifica il pannello fisico. Nessuna ripetizione automatica.
 
 ## Card Lovelace
-Il tastierino è incluso nel pannello. Per aggiungerlo alle plance installa anche [Security Smart Card](https://github.com/post43/security-smart-card). La versione 0.3.1 del componente usa la card 0.3.0. Dopo gli aggiornamenti chiudi le vecchie schede e ricarica il browser.
+Il tastierino è incluso nel pannello. Per aggiungerlo alle plance installa anche [Security Smart Card](https://github.com/post43/security-smart-card). La versione 0.4.0 del componente usa la card 0.4.0. Dopo gli aggiornamenti chiudi le vecchie schede e ricarica il browser.
 
 ## Aggiornamento dalla 0.1.x
 Per conservare la modalità YAML lascia il package e non aggiungere la configurazione grafica. Per passare al pannello grafico salva il package, rimuovi soltanto il blocco sensor relativo alla piattaforma security_smart, riavvia e reinserisci le zone nel modulo. Puoi mantenere l'automazione del registro. Il pannello non richiede la scheda Lovelace. La vista Video mostra lo stato delle entità senza avviare lo streaming. La restrizione amministrativa riguarda il pannello, non i permessi delle singole entità.
@@ -42,3 +42,10 @@ Esegui `python3 test_decoder.py` dalla radice del progetto. I dati sono sintetic
 Test aggiuntivi con `python3 test_discovery.py` e `node test_panel.cjs`.
 
 Controlli sui profili e sul PIN con `python3 test_guard.py`.
+
+## Pannello 0.4.0
+- **Impianto** riepiloga le entità selezionate. I sensori attivi includono anche aperture e movimenti ordinari.
+- **Zone** consente di salvare etichette locali di massimo 60 caratteri. Salva solo numeri verificati sulla centrale. Il salvataggio sostituisce la mappa dei nomi e rifiuta modifiche concorrenti. Per aggiornare una card Lovelace già aperta premi Aggiorna.
+- **Registro** conserva localmente fino a 200 transizioni della centrale, variazioni di zona DP 26 e rilevazioni dei sensori antincendio selezionati. Si aggiorna ogni 15 secondi e parte dall'installazione della versione. Nessuna importazione dallo storico precedente. Se cambia il messaggio durante i primi 25 secondi di un allarme, la zona è proposta per vicinanza temporale. Più segnalazioni rendono ambigua l'attribuzione. Il registro è separato da Recorder e viene eliminato rimuovendo l'integrazione.
+- **Video** e **Antincendio** mostrano anche le entità diagnostiche compatibili dello stesso dispositivo. Non aprono flussi, non silenziano e non provano sirene. I dati dipendono dalle integrazioni originali. Se un sensore non viene identificato controlla la classe dispositivo e la selezione in Configura.
+- Per le prove locali usa anche `python3 test_journal.py`.

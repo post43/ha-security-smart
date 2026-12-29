@@ -1,0 +1,106 @@
+"""Admin dashboard data and persistent history."""
+from time import monotonic
+import voluptuous as vol
+from homeassistant.components import websocket_api as ws
+from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.storage import Store
+from .commands import KEY
+from .discovery import zones
+from .journal import Journal, BAD
+
+DASH = "security_smart_dashboard"
+
+
+async def start(hass, entry, cfg):
+    store = Store(hass, 1, "security_smart.history."+entry.entry_id, private=True)
+    data = await store.async_load() or {}
+    panel = cfg["panel"]
+    log = Journal(data.get("rows",[]) if data.get("panel")==panel else [])
+    hass.data[DASH]=(entry, log, store)
+    def save():
+        store.async_delay_save(lambda: {"panel":panel,"rows":log.rows}, 1)
+
+    @callback
+    def changed(event):
+        old, new = event.data.get("old_state"), event.data.get("new_state")
+        before, after = old.state if old else None, new.state if new else None
+        if event.data["entity_id"] == panel:
+            if log.transition(before,after,monotonic()):
+                save()
+        elif before not in BAD and after in {"on","off"} and before!=after and new.attributes.get("device_class") in ("smoke","carbon_monoxide","gas","heat"):
+            log.append("fire",after,entity=new.entity_id)
+            save()
+
+    @callback
+    def message(event):
+        d = event.data
+        if d.get("centrale")!=panel or d.get("dp")!=26:
+            return
+        state=hass.states.get(panel)
+        code=d.get("zona")
+        mapped=zones(hass.data.get(KEY,{}).get("zone_names",""))
+        if log.message(code,mapped.get(code),monotonic(),state and state.state=="triggered"):
+            save()
+
+    entry.async_on_unload(async_track_state_change_event(hass,[panel,*cfg["devices"]],changed))
+    entry.async_on_unload(hass.bus.async_listen("security_smart_message_changed",message))
+
+
+def groups(hass, devices):
+    reg=er.async_get(hass)
+    result={}
+    for eid in devices:
+        e=reg.async_get(eid)
+        state=hass.states.get(eid)
+        dc=state.attributes.get("device_class") if state else None
+        if not e or not e.device_id or e.device_id in result:
+            continue
+        if eid.startswith("camera.") or dc in ("smoke","carbon_monoxide","gas","heat") or e.platform in ("xsense","x_sense","imou_life","imou_life_official"):
+            ids=[]
+            for item in er.async_entries_for_device(reg,e.device_id):
+                key=item.entity_id
+                if item.disabled_by or item.hidden_by:
+                    continue
+                if key.startswith(("binary_sensor.","camera.","siren.","image.")) or (key.startswith("sensor.") and any(k in key for k in ("batter","signal","segnale","stato_del_dispositivo","test_del_dispositivo"))):
+                    ids.append(key)
+            if not ids:
+                continue
+            result[e.device_id]={"kind":"video" if any(k.startswith("camera.") for k in ids) or "imou" in e.platform else "fire","ids":sorted(ids)}
+    return list(result.values())
+
+
+@ws.websocket_command({vol.Required("type"):"security_smart/dashboard"})
+@ws.require_admin
+@ws.async_response
+async def dashboard(hass,connection,msg):
+    cfg=hass.data.get(KEY)
+    if not cfg or DASH not in hass.data:
+        return connection.send_error(msg["id"],"inactive","Integrazione non disponibile")
+    _, log,_=hass.data[DASH]
+    connection.send_result(msg["id"],dict(rows=log.rows,groups=groups(hass,cfg["devices"]),
+        zone_names=cfg.get("zone_names",""),panel=cfg["panel"]))
+
+
+@ws.websocket_command({vol.Required("type"):"security_smart/zones",
+    vol.Required("panel"):str,vol.Required("previous"):str,
+    vol.Required("text"):vol.All(str,vol.Length(max=8192))})
+@ws.require_admin
+@ws.async_response
+async def save_zones(hass,connection,msg):
+    cfg=hass.data.get(KEY)
+    if not cfg or DASH not in hass.data or cfg["panel"]!=msg["panel"] or cfg.get("zone_names","")!=msg["previous"]:
+        return connection.send_error(msg["id"],"conflict","Ricarica prima di modificare")
+    try:
+        values=zones(msg["text"])
+        if any(len(v)>60 for v in values.values()):
+            raise ValueError
+    except ValueError:
+        return connection.send_error(msg["id"],"invalid","Controlla numeri e nomi")
+    entry,_,_=hass.data[DASH]
+    text="\n".join(f"{k}={v}" for k,v in sorted(values.items()))
+    if text!=cfg.get("zone_names",""):
+        hass.config_entries.async_update_entry(entry,options={**cfg,"zone_names":text})
+        hass.data[KEY]=entry.options
+    connection.send_result(msg["id"],{"zone_names":text})

@@ -13,9 +13,12 @@ PLATFORMS = [Platform.SENSOR]
 async def async_setup_entry(hass, entry):
     from homeassistant.components import websocket_api
     from .commands import info, command
+    from .dashboard import dashboard, save_zones, start
     if not hass.data.get(DOMAIN+"_ws"):
         websocket_api.async_register_command(hass,info)
         websocket_api.async_register_command(hass,command)
+        websocket_api.async_register_command(hass,dashboard)
+        websocket_api.async_register_command(hass,save_zones)
         hass.data[DOMAIN+"_ws"]=True
     if not hass.data.get(DOMAIN + "_assets"):
         await hass.http.async_register_static_paths([
@@ -26,10 +29,11 @@ async def async_setup_entry(hass, entry):
     await panel_custom.async_register_panel(
         hass, frontend_url_path=PATH, webcomponent_name="security-smart-panel",
         sidebar_title="Security Smart", sidebar_icon="mdi:shield-home-outline",
-        module_url=URL + "?v=0.3.1", require_admin=True,
+        module_url=URL + "?v=0.4.0", require_admin=True,
         config={k: cfg[k] for k in ("panel","devices")},
     )
     try:
+        await start(hass,entry,cfg)
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     except Exception:
         frontend.async_remove_panel(hass, PATH)
@@ -43,5 +47,15 @@ async def async_unload_entry(hass, entry):
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         hass.data[DOMAIN+"_active"]=active
         return False
+    from .dashboard import DASH
+    record=hass.data.pop(DASH,None)
+    if record:
+        _,log,store=record
+        await store.async_save({"panel":active["panel"],"rows":log.rows})
     frontend.async_remove_panel(hass, PATH)
     return True
+
+
+async def async_remove_entry(hass,entry):
+    from homeassistant.helpers.storage import Store
+    await Store(hass,1,"security_smart.history."+entry.entry_id,private=True).async_remove()
