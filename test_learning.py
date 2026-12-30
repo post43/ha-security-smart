@@ -36,3 +36,20 @@ a.start(4000,base)
 for n in range(230):
     a.sample(4001+n,dict(base,sub_state=str(n)))
 assert len(a.events)==200
+a.start(0,base)
+raw={"other_dp":"private-content","sub_admin":"abc"}
+a.capture(0,raw)
+assert not a.events
+a.capture(1,raw,["other_dp"])
+a.contact(2,"binary_sensor.door","off","on")
+a.capture(4,dict(raw,sub_admin="def"),["sub_admin"])
+d=a.snapshot(5)
+assert d["reports"]==2 and d["changes"]==1 and d["repeats"]==1
+assert d["rows"][0]["matches"]==["binary_sensor.door"]
+assert all(not x["zone"] for x in d["rows"])
+assert "private-content" not in str(d)
+a.capture(6,None)
+a.capture(7,raw)
+assert a.changes==1
+a.capture(601,raw,["other_dp"])
+assert a.reports==2 and a.status=="expired"

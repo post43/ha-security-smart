@@ -44,16 +44,57 @@ def read(hass,cfg):
 def install(hass,entry,cfg):
     obs=Observations()
     hass.data[MON]=obs
+    from .sensor import tuya_device
+    from homeassistant.helpers.dispatcher import async_dispatcher_connect
+    try:
+        from homeassistant.components.tuya.const import TUYA_HA_SIGNAL_UPDATE_ENTITY as signal
+    except ImportError:
+        signal=None
+    binding=[None,None]
+
+    @callback
+    def detach():
+        if binding[1]:
+            binding[1]()
+        binding[:]=[None,None]
+        obs.listening=False
+
+    @callback
+    def pushed(properties=None,timestamps=None,*args):
+        keys=list(properties) if isinstance(properties,(list,tuple,set,dict)) else []
+        if isinstance(timestamps,dict):
+            keys.extend(timestamps)
+        collect(keys)
+
+    @callback
+    def collect(reported=None):
+        now=monotonic()
+        if not obs.running(now):
+            detach()
+            return
+        panel=hass.states.get(cfg["panel"])
+        if not panel or panel.state!="disarmed":
+            obs.stop(now,"interrupted")
+            detach()
+            return
+        found=tuya_device(hass,cfg["panel"])
+        if found and signal and binding[0]!=found[1]:
+            detach()
+            binding[:]=[found[1],async_dispatcher_connect(hass,f"{signal}_{found[1]}",pushed)]
+            obs.listening=True
+        obs.capture(now,dict(found[2].status) if found else None,reported)
+        obs.sample(now,read(hass,cfg))
+
+    obs.collect=collect
+    obs.detach=detach
+    obs.listening=False
+    entry.async_on_unload(detach)
+
     @callback
     def tick(_):
         now=monotonic()
-        if not obs.running(now):
-            return
-        state=hass.states.get(cfg["panel"])
-        if not state or state.state!="disarmed":
-            obs.stop(now,"interrupted")
-            return
-        obs.sample(now,read(hass,cfg))
+        if obs.running(now) or binding[1]:
+            collect()
 
     @callback
     def changed(event):
@@ -63,13 +104,16 @@ def install(hass,entry,cfg):
         if eid==cfg["panel"]:
             if not new or new.state!="disarmed":
                 obs.stop(now,"interrupted")
+                detach()
+            else:
+                collect()
             return
         if new and old and new.attributes.get("device_class") in CONTACT:
             obs.contact(now,eid,old.state,new.state)
 
     ids=[cfg["panel"]]+[d for d in cfg["devices"] if d.startswith("binary_sensor.")]
     entry.async_on_unload(async_track_state_change_event(hass,ids,changed))
-    entry.async_on_unload(async_track_time_interval(hass,tick,timedelta(seconds=2)))
+    entry.async_on_unload(async_track_time_interval(hass,tick,timedelta(seconds=1)))
     entry.async_on_unload(lambda:hass.data.pop(MON,None))
 
 
@@ -96,9 +140,12 @@ async def monitor(hass,connection,msg):
         if active or not panel or panel.state!="disarmed":
             return fail("unsafe")
         obs.start(now,read(hass,cfg))
+        obs.collect()
     elif op=="stop":
         obs.stop(now)
+        obs.detach()
     elif op=="clear":
+        obs.detach()
         obs.__init__()
     elif op=="associate":
         row=next((x for x in obs.events if x["seq"]==msg.get("seq")),None)
@@ -131,6 +178,7 @@ async def monitor(hass,connection,msg):
         hass.data[KEY]=entry.options
         cfg=entry.options
     payload=obs.snapshot(now)
+    payload["listening"]=obs.listening
     values=obs.values if obs.until else read(hass,cfg)
     payload["values"]={key:values.get(key) for key in KEYS}
     payload["known"]=zones(cfg.get("zone_names",""))

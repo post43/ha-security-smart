@@ -251,14 +251,19 @@ class SecuritySmart extends HTMLElement{
    const matches=(r.matches||[]).map(display).join(', ');
    const detail=r.pending?'Confronto in corso…':r.ambiguous?'Coincidenza ambigua':r.partial?'Intervallo incompleto':matches?'Coincidenza temporale':'Nessuna apertura vicina';
    const z=r.zone;
-   return `<article><small>${new Date(r.time).toLocaleTimeString('it-IT')} · ${contact?display(r.key):esc(r.key)}</small><b>${contact?(r.value==='on'?'Apertura':'Chiusura'):esc(r.value)}</b>${!contact?`<small>Prima · ${esc(r.before)}</small>`:''}
-   ${z?`<div class="line"><strong>Zona ${esc(z)}</strong>${m.known[z]?esc(m.known[z]):`<button data-act="draft" data-seq="${r.seq}" ${r.pending?'disabled':''}>Associa</button>`}</div><p class="warm">${detail}${matches?' · '+matches:''}</p>`:''}</article>`
+   return `<article><small>${new Date(r.time).toLocaleTimeString('it-IT')} · ${contact?display(r.key):esc(r.key)}</small><b>${contact?(r.value==='on'?'Apertura':'Chiusura'):esc(r.value)}</b>${!contact&&r.before!=null?`<small>Prima · ${esc(r.before)}</small>`:''}
+   ${z?`<div class="line"><strong>Zona ${esc(z)}</strong>${m.known[z]?esc(m.known[z]):`<button data-act="draft" data-seq="${r.seq}" ${r.pending?'disabled':''}>Associa</button>`}</div><p class="warm">${detail}${matches?' · '+matches:''}</p>`:!contact&&matches?`<small>Apertura vicina · ${matches} · da verificare</small>`:''}</article>`
   }).join('');
-  const html=`<p class="muted">Solo lettura della cache Tuya. Il primo campione è il riferimento. Un valore già presente non identifica una nuova apertura. L’ascolto si interrompe se la centrale lascia lo stato disinserito.</p>
+  const html=`<p class="muted">Ascolto passivo Tuya. Una segnalazione ripetuta non prova l’apertura di una porta. Il primo campione è il riferimento. Un valore già presente non identifica una nuova apertura. L’ascolto si interrompe se la centrale lascia lo stato disinserito.</p>
   ${timed?'<p class="warm">Sono configurati inserimenti automatici. L’ascolto non li sospende.</p>':''}
+  <div class="box"><h2>Monitor DP · ${m.dps?.length||0} proprietà</h2>
+  <p>${running?(m.listening?'Segnale Tuya collegato':'Solo campionamento')+(m.cache?' · cache disponibile':' · cache assente'):'Ascolto fermo'}</p>
+  <div class="line"><b>${m.reports||0} aggiornamenti Tuya</b><b>${m.changes||0} variazioni DP</b><b>${m.repeats||0} segnalazioni senza variazione</b></div>
+  <p class="muted" style="overflow-wrap:anywhere">${(m.dps||[]).map(esc).join(' · ')||'Avvia l’ascolto per rilevare le proprietà disponibili.'}</p>
+  <small>Lo stesso messaggio può generare più righe. I dati grezzi vengono confrontati in memoria.</small></div>
   <h2>Contatti monitorati · ${m.contacts.length}</h2><p>${m.contacts.map(display).join(' · ')||'Seleziona contatti porta o finestra in Configura.'}</p>
   <h2>Valori della centrale</h2><div class="grid">${cards}</div>
-  <h2>Variazioni · ${m.rows.length}</h2><p class="muted">Rilevazioni nella cache ogni 2 secondi. Aperture entro ±10 secondi, da verificare manualmente. Ultime 200 variazioni, cancellate 30 minuti dopo la fine o al riavvio.</p>
+  <h2>Osservazioni · ${m.rows.length}</h2><p class="muted">Cache ogni secondo e aggiornamenti Tuya quando disponibili. Aperture entro ±10 secondi, da verificare manualmente. Ultime 200 osservazioni, cancellate 30 minuti dopo la fine o al riavvio.</p>
   <div class="grid">${events||'Nessuna variazione osservata. Messaggi identici o brevi possono non essere rilevati.'}</div>`;
   if(this.learnHTML!==html){this.learnHTML=html;this.el('learnRows').innerHTML=html}
  }

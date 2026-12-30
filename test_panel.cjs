@@ -45,3 +45,5 @@ assert.match(p.el('radio').innerHTML,/Categoria 3 · Tipo 1/);
 assert.match(p.el('radio').innerHTML,/Tag RFID/);
 assert.doesNotMatch(p.el('radio').innerHTML,/rf-draft|rfContact|rfIdentity/);
 p.guide=0;p.drawLearn();assert.match(p.el('learnControls').innerHTML,/Verifica sensore RF #0/);
+p.observed={...p.observed,cache:true,listening:true,dps:['a','<img>'],reports:2,changes:1,repeats:1};
+p.drawLearn();assert.match(p.learnHTML,/Segnale Tuya collegato/);assert.match(p.learnHTML,/2 aggiornamenti Tuya/);assert.doesNotMatch(p.learnHTML,/<img>/);

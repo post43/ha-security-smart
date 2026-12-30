@@ -1,3 +1,6 @@
+## 0.10.0
+Monitor passivo delle proprietà disponibili e degli aggiornamenti Tuya, incluse ripetizioni e coincidenze con i contatti. Card invariata alla 0.9.0.
+
 ## 0.9.0
 Lettura RFID separata, codici DP 38, verifica guidata e ultime variazioni per scheda.
 
