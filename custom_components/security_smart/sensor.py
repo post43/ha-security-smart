@@ -27,7 +27,7 @@ async def async_setup_platform(hass, config, async_add_entities, discovery_info=
         ("alarm_msg","G30 messaggio allarme"),
         ("notification_msg","G30 notifica")]])
 
-def cached(hass,panel,key):
+def tuya_device(hass,panel):
     item = er.async_get(hass).async_get(panel)
     if not item or not item.device_id or not item.config_entry_id:
         return None
@@ -47,9 +47,14 @@ def cached(hass,panel,key):
             if obj is None or getattr(obj,"online",True) is False:
                 continue
             status = getattr(obj,"status",None)
-            if isinstance(status,dict) and key in status:
-                return status[key]
+            if isinstance(status,dict):
+                return manager,uid,obj
     return None
+
+def cached(hass,panel,key):
+    found=tuya_device(hass,panel)
+    return found[2].status.get(key) if found else None
+
 
 class Message(SensorEntity):
     _attr_icon = "mdi:message-alert-outline"

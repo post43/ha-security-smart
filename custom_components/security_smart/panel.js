@@ -148,6 +148,39 @@ input{width:100%;min-width:0;background:#091828}#notice{color:var(--amber)}#noti
 @media(max-width:740px){.hero{grid-template-columns:1fr}.metrics{gap:5px}.metrics button{padding:8px;font-size:12px}nav button{padding:8px 11px}header b{font-size:15px}.fields{grid-template-columns:66px 1fr auto}}
 `;
 class SecuritySmart extends HTMLElement{
+ async radio(op='view',serial=0){
+  if(this.reading||!this.h?.user?.is_admin)return;
+  const box=this.el('radio');
+  this.reading=true;
+  const previous=this.inventory;
+  box.innerHTML='<p role="status">Lettura DP 38 in corso…</p>';
+  try{
+   this.inventory=await this.h.callWS({type:'security_smart/radio',panel:this.cfg.panel,op,serial});
+   this.radioText=({view:'Memoria locale · nessuna richiesta alla centrale',received:'Nuova risposta compatibile ricevuta',partial:'Elenco parziale · controlla i singoli numeri',rejected:'Richiesta non accettata da Tuya',unchanged:'Nessuna variazione della risposta in 12 secondi. Il dato precedente rimane in memoria.',unknown:'Dato non riconosciuto o risposta incompleta'})[this.inventory.outcome];
+  }catch(e){
+   this.inventory=previous;
+   this.radioText=({state:'Serve la centrale online e disinserita',busy:'Attendi qualche secondo',unsupported:'DP 38 non interrogabile con questo collegamento',offline:'Tuya non disponibile'})[e.code]||'Lettura non riuscita';
+  }finally{this.reading=false;this.drawRadio()}
+ }
+ drawRadio(){
+  const m=this.inventory;
+  const box=this.el('radio');
+  const disabled=!m?.supported||this.h.states[this.cfg.panel]?.state!=='disarmed'?'disabled':'';
+  const display=(v,map)=>v===255?'Non riportato':(map[v]||'Codice '+v);
+  const title={count:'Conteggio',list:'Elenco',detail:'Dettaglio'};
+  box.innerHTML=`<div class="box"><div class="line"><b>G30 · Rilevatori radio</b><button data-act="rf-view">Aggiorna cache</button></div>
+  <p class="muted">Solo interrogazioni di lettura alla centrale disinserita. I valori sono istantanee. Numero periferica e zona di allarme possono differire.</p>
+  <h2>${m?.count??'—'} rilevatori dichiarati · ${m?.items.length??0} schede lette</h2>
+  <div class="line"><button data-act="rf-count" ${disabled}>Leggi conteggio</button><button class="save" data-act="rf-list" ${disabled}>Leggi elenco</button></div>
+  <div class="line"><input type="number" id="rfNum" aria-label="Numero periferica" min="1" max="255" step="1" placeholder="Numero periferica" style="width:185px"><button data-act="rf-detail" ${disabled}>Leggi dettaglio</button></div>
+  <p class="warm" role="status">${esc(this.radioText)} ${m&&!m.supported?'Verifica disponibilità del DP 38 e del gestore Tuya.':''}</p></div>
+  <div class="grid">${(m?.items||[]).map(x=>`<article><small>Periferica ${x.serial} · ${esc(x.source)} · ${new Date(x.time).toLocaleTimeString('it-IT')}</small>
+  <h2>${esc(x.name||display(x.kind,['Movimento PIR','Contatto porta/finestra','Fumo','Gas','Monossido']))}</h2>
+  <p>Tipo · ${display(x.kind,['Movimento PIR','Contatto porta/finestra','Fumo','Gas','Monossido'])}<br>Attributo zona · ${display(x.attribute,[])}<br>Stato · ${display(x.status,['Normale','Allarme','Guasto','Altro'])}<br>Batteria · ${display(x.battery,['Normale','Avviso'])}<br>Collegamento · ${display(x.link,['Attivo','Disattivato'])}</p>
+  <button data-act="rf-draft" data-serial="${x.serial}">Prepara importazione locale</button></article>`).join('')}</div>
+  <h2>Diagnostica DP 38</h2><div class="box">${(m?.events||[]).map(e=>`<div class="line"><time>${new Date(e.time).toLocaleTimeString('it-IT')}</time><span>${title[e.op]} · ${esc(e.source)}</span><strong>${e.ids.length?'ID '+e.ids.join(', '):e.count}</strong></div>`).join('')||'Nessuna risposta valida osservata.'}</div>`;
+ }
+
  async observe(op='view',extra={}){
   if(!this.cfg||!this.h?.user?.is_admin||this.writing||op==='view'&&this.polling)return;
   if(['start','clear'].includes(op)&&this.observed?.rows.length&&!confirm('Cancellare le osservazioni temporanee? Le zone salvate restano invariate.'))return;
@@ -291,7 +324,7 @@ class SecuritySmart extends HTMLElement{
   super();this.attachShadow({mode:'open'});
   this.shadowRoot.innerHTML=`<style>${css}</style><main><header><div class="line"><button data-act="menu" aria-label="Menu">☰</button><b>Security Smart</b></div><div><button data-act="refresh">Aggiorna</button> <a href="/config/integrations/integration/security_smart">Configura</a></div></header>
   <div class="hero"><security-smart-card></security-smart-card><div class="box" id="memory"></div></div>
-  <p id="notice" role="status"></p><div id="live" class="box" hidden></div><div id="body"></div><div id="learning" hidden><div id="learnControls"></div><p role="status" class="warm" id="learnStatus"></p><div id="draft"></div><div id="learnRows"></div></div><div id="plan" hidden></div><div id="editor" hidden></div></main>`;
+  <p id="notice" role="status"></p><div id="live" class="box" hidden></div><div id="body"></div><div id="radio" hidden></div><div id="learning" hidden><div id="learnControls"></div><p role="status" class="warm" id="learnStatus"></p><div id="draft"></div><div id="learnRows"></div></div><div id="plan" hidden></div><div id="editor" hidden></div></main>`;
   this.el=id=>this.shadowRoot.querySelector('#'+id);
   this.card=this.shadowRoot.querySelector('security-smart-card');
   this.card.setConfig?.({title:'Centrale',show_zones:false});
@@ -314,6 +347,18 @@ class SecuritySmart extends HTMLElement{
  }
  async action(b){
   const {act,tab,filter}=b.dataset;
+  if(act==='rf-draft'){
+   const rec=this.inventory?.items.find(i=>i.serial===Number(b.dataset.serial));
+   if(!rec||!this.data.panel||!confirm('Preparare una bozza locale? Inserisci il numero di zona verificato e scegli Salva zone per confermare.'))return;
+   this.tab='Zone';this.editing=false;this.paint();
+   this.row('',(rec.name||'Rilevatore')+' · RF '+rec.serial);
+   this.dirty=true;this.el('list').lastElementChild.querySelector('input').focus();return;
+  }
+  if(act?.startsWith('rf-')){
+   const n=act==='rf-detail'?Number(this.el('rfNum').value):0;
+   if(act==='rf-detail'&&(!Number.isInteger(n)||n<1||n>255)){this.el('rfNum').focus();return}
+   return this.radio(act.slice(3),n)
+  }
   if(act==='startLearn'||act==='clearLearn'||act==='stopLearn'){
    if(this.dirty&&act!=='stopLearn'){this.el('learnStatus').textContent='Salva o annulla prima la bozza.';return}
    return this.observe({startLearn:'start',stopLearn:'stop',clearLearn:'clear'}[act])
@@ -336,6 +381,7 @@ class SecuritySmart extends HTMLElement{
    if(tab!=='Zone'){this.dirty=false;this.editing=false}
    if(this.tab==='Apprendimento')this.clearDraft();
    this.tab=tab||'Impianto';this.filter=filter||'Tutte';this.paint();
+   if(this.tab==='Radio G30')this.radio();
    if(this.tab==='Apprendimento')this.observe();
    if(this.tab==='Registro')this.load();return;
   }
@@ -387,7 +433,7 @@ class SecuritySmart extends HTMLElement{
    return {id,name:s?.attributes.friendly_name||id,group,text,level,dc};
   };
   const data=devices.map(describe),lost=data.filter(d=>d.level==='warn'),active=data.filter(d=>d.level==='alert');
-  const tabs=['Impianto','Zone','Apprendimento','Profili','Registro','Video','Antincendio'];
+  const tabs=['Impianto','Zone','Radio G30','Apprendimento','Profili','Registro','Video','Antincendio'];
   const filters=['Tutte',...new Set(data.map(d=>d.group)),'Senza dati','Da verificare'];
   const rows=data.filter(d=>this.filter==='Tutte'||this.filter===d.group||(this.filter==='Senza dati'&&d.level==='warn')||(this.filter==='Da verificare'&&d.level));
   const tag=(k,t,selected)=>`<button data-${k}="${esc(t)}" aria-pressed="${selected===t}">${esc(t)}</button>`;
@@ -412,6 +458,7 @@ class SecuritySmart extends HTMLElement{
     const danger=ds.some(d=>fireClasses.includes(d.dc)&&d.level==='alert');
     return `<article class="${danger?'alert':ds.some(d=>d.level==='warn')?'warn':''}"><b>${esc(lead.name)}</b>${live&&movement?'<p class="warm">Video disponibile · movimento senza dati</p>':''}${video?ds.filter(d=>d.id.startsWith('camera.')&&devices.includes(d.id)).map(d=>`<button data-act="live" data-id="${esc(d.id)}" ${d.level==='warn'?'disabled':''}>▶ Diretta · ${esc(d.name)}</button>`).join(''):''}${ds.map(line).join('')}</article>`}).join('')||'Nessun dispositivo associato.'}</div>`;
   }
+  this.el('radio').hidden=this.tab!=='Radio G30';
   this.el('learning').hidden=this.tab!=='Apprendimento';
   this.planEditor();
   this.el('notice').textContent=this.error||'';

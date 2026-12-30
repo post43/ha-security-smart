@@ -1,3 +1,6 @@
+## 0.7.0
+Nuova scheda Radio G30 con letture DP 38, memoria delle risposte e importazione tramite bozza locale. Card 0.5.0 invariata.
+
 ## 0.6.0
 Monitor Tuya in sola lettura, ascolto temporaneo, confronto con contatti locali e conferma manuale delle associazioni. Corretta la lettura del valore numerico zero. Compatibile con la card 0.5.0.
 

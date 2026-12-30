@@ -1,0 +1,46 @@
+"""Tuya mal detector category only. No management writes."""
+import base64
+
+def query(op, serial=0):
+    if op=="count" and serial==0:
+        request=b"\x01\x00"
+    elif op=="list" and serial==0:
+        request=b"\x02\x00"
+    elif op=="detail" and type(serial) is int and 1<=serial<=255:
+        request=bytes((3,0,serial))
+    else:
+        raise ValueError
+    return base64.b64encode(request).decode("ascii")
+
+
+def parse(raw):
+    if not isinstance(raw,str) or len(raw)>2048:
+        raise ValueError
+    b=base64.b64decode(raw,validate=True)
+    if len(b)<3 or b[1]!=0 or b[0] not in (1,2,3):
+        raise ValueError
+    op=b[0]
+    if op==1:
+        if len(b)!=3:
+            raise ValueError
+        return dict(op="count",count=b[2],items=[])
+    if op==3 and len(b)==3:
+        raise ValueError
+    pos=3 if op==2 else 2
+    items=[]
+    while pos<len(b):
+        if len(b)-pos<7:
+            raise ValueError
+        serial,kind,attr,link,status,battery,length=b[pos:pos+7]
+        pos+=7
+        length=0 if length==255 else length
+        if length%2 or pos+length>len(b) or any(row["serial"]==serial for row in items):
+            raise ValueError
+        name=b[pos:pos+length].decode("utf-16-be").strip("\ufeff\x00 ")
+        pos+=length
+        if (name and not name.isprintable()) or link not in (0,1,255) or status not in (0,1,2,3,255) or battery not in (0,1,255):
+            raise ValueError
+        items.append(dict(serial=serial,kind=kind,attribute=attr,link=link,status=status,battery=battery,name=name))
+    if op==3 and len(items)!=1 or op==2 and (len(items)>min(5,b[2]) or (b[2] and not items)):
+        raise ValueError
+    return dict(op="list" if op==2 else "detail",count=b[2] if op==2 else None,items=items)

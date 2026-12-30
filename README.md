@@ -1,6 +1,15 @@
-# Security Smart G30 · 0.6.0
+# Security Smart G30 · 0.7.0
 
 Integrazione sperimentale con comandi facoltativi per Home Assistant. Decodifica i messaggi Tuya di una centrale TUGARD G30. Una zona memorizzata può appartenere a un allarme passato.
+
+## Radio G30 · 0.7.0
+Dopo il riavvio ricarica il browser. La card rimane alla versione 0.5.0. Nel pannello amministrativo apri Radio G30. La sola apertura mostra la cache, senza interrogare la centrale. Con la G30 disinserita puoi chiedere conteggio, elenco o dettaglio di un rilevatore alla volta. Le richieste usano il collegamento Tuya già presente, richiedono la categoria mal e non sono inviate periodicamente. La disponibilità dipende dal modello e dall’SDK.
+
+Il monitor registra le variazioni di sub_admin per 12 secondi dopo la richiesta. Una risposta identica al dato precedente è indistinguibile da un mancato aggiornamento. Le schede in memoria sono le ultime lette nella sessione e non provano che il sensore sia ancora associato. Verifica la corrispondenza fisica prima di importare. L’attributo zona è riportato come codice perché il profilo specifico della G30 differisce dalla tabella generica. La batteria è un indicatore, non una percentuale. Lo stato normale non prova la chiusura di una porta.
+
+Prepara importazione locale trasferisce il nome e il riferimento RF in una bozza della scheda Zone. Inserisci il numero di zona verificato e salva. Aggiungi eventuali sensori e telecamere nella scheda Profili. Il componente non cambia la programmazione radio.
+
+Specifiche Tuya [richieste](https://developer.tuya.com/en/docs/iot/alarm-hosts?id=K9gf47ns0894x) e [risposte](https://developer.tuya.com/en/docs/iot/alarm-hosts?id=K9gf48r87hyjk). Test locale con `python3 test_dp38.py`.
 
 ## Apprendimento passivo 0.6.0
 
