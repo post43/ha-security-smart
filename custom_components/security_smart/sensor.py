@@ -47,7 +47,7 @@ def cached(hass,panel,key):
             if obj is None or getattr(obj,"online",True) is False:
                 continue
             status = getattr(obj,"status",None)
-            if isinstance(status,dict) and status.get(key):
+            if isinstance(status,dict) and key in status:
                 return status[key]
     return None
 

@@ -1,6 +1,18 @@
-# Security Smart G30 · 0.5.0
+# Security Smart G30 · 0.6.0
 
 Integrazione sperimentale con comandi facoltativi per Home Assistant. Decodifica i messaggi Tuya di una centrale TUGARD G30. Una zona memorizzata può appartenere a un allarme passato.
+
+## Apprendimento passivo 0.6.0
+
+Aggiorna solo l'integrazione, riavvia Home Assistant e ricarica Security Smart. La card rimane alla versione 0.5.0.
+
+1. Apri **Apprendimento** con la centrale disinserita. Controlla i contatti elencati e gli eventuali inserimenti programmati. La sessione non sospende la programmazione.
+2. Avvia l'ascolto per 10 minuti. Osserva un contatto alla volta durante il normale utilizzo, separando le prove di almeno 25 secondi. Non provocare allarmi. La sessione condivisa tra amministratori si interrompe se la centrale lascia lo stato disinserito.
+3. Il monitor legge in locale la cache Tuya ogni 2 secondi. I messaggi di allarme e notifica possono provenire anche dai sensori configurati. Un dato assente, il primo campione e il primo valore dopo un'interruzione non producono eventi. Variazioni brevi o messaggi identici possono sfuggire. I valori numerici di sub_state, sub_class e sub_type non sono numeri di zona.
+4. Per ogni nuovo messaggio con zona, attendi il confronto con le aperture nei 10 secondi precedenti e successivi. La coincidenza temporale è solo un indizio. Seleziona **Associa** dopo aver verificato il numero e inserisci nome, eventuale ambiente, sensore e camera. L'ambiente è parte dell'etichetta locale. Nessuna modifica alla programmazione della G30. Le zone esistenti si gestiscono da Zone e Profili.
+5. Le ultime 200 variazioni restano in RAM per 30 minuti dopo lo stop, fino al riavvio o alla prossima sessione. Le associazioni salvate sono persistenti. Se cambiano solo i contatti Wi-Fi, non si può dedurre la zona radio. Consulta il Registro dopo gli eventi ordinari della centrale e aggiungi manualmente soltanto numeri verificati.
+
+Prove locali con `python3 test_learning.py` e `node test_panel.cjs`.
 
 ## Novità 0.5.0
 

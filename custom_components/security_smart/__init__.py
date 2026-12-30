@@ -12,10 +12,12 @@ PLATFORMS = [Platform.SENSOR]
 
 async def async_setup_entry(hass, entry):
     from homeassistant.components import websocket_api
+    from .monitor import install, monitor
     from .automation import save_plan
     from .commands import info, command
     from .dashboard import dashboard, save_zones, start
     if not hass.data.get(DOMAIN+"_ws"):
+        websocket_api.async_register_command(hass,monitor)
         websocket_api.async_register_command(hass,save_plan)
         websocket_api.async_register_command(hass,info)
         websocket_api.async_register_command(hass,command)
@@ -31,11 +33,12 @@ async def async_setup_entry(hass, entry):
     await panel_custom.async_register_panel(
         hass, frontend_url_path=PATH, webcomponent_name="security-smart-panel",
         sidebar_title="Security Smart", sidebar_icon="mdi:shield-home-outline",
-        module_url=URL + "?v=0.5.0", require_admin=True,
+        module_url=URL + "?v=0.6.0", require_admin=True,
         config={k: cfg[k] for k in ("panel","devices")},
     )
     try:
         await start(hass,entry,cfg)
+        install(hass,entry,cfg)
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     except Exception:
         frontend.async_remove_panel(hass, PATH)

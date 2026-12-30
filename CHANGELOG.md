@@ -1,3 +1,6 @@
+## 0.6.0
+Monitor Tuya in sola lettura, ascolto temporaneo, confronto con contatti locali e conferma manuale delle associazioni. Corretta la lettura del valore numerico zero. Compatibile con la card 0.5.0.
+
 ## 0.5.0
 Associazioni locali, profili manuali, pianificazione settimanale di inserimento, diretta su richiesta e notifiche Companion facoltative.
 

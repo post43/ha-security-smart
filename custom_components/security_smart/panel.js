@@ -148,6 +148,74 @@ input{width:100%;min-width:0;background:#091828}#notice{color:var(--amber)}#noti
 @media(max-width:740px){.hero{grid-template-columns:1fr}.metrics{gap:5px}.metrics button{padding:8px;font-size:12px}nav button{padding:8px 11px}header b{font-size:15px}.fields{grid-template-columns:66px 1fr auto}}
 `;
 class SecuritySmart extends HTMLElement{
+ async observe(op='view',extra={}){
+  if(!this.cfg||!this.h?.user?.is_admin||this.writing||op==='view'&&this.polling)return;
+  if(['start','clear'].includes(op)&&this.observed?.rows.length&&!confirm('Cancellare le osservazioni temporanee? Le zone salvate restano invariate.'))return;
+  const token=this.polling={};
+  if(op!=='view')this.writing=true;
+  const status=this.el('learnStatus');
+  try{
+   const result=await this.h.callWS({type:'security_smart/monitor',op,panel:this.cfg.panel,session:this.observed?.session||'',...extra});
+   if(this.polling!==token)return;
+   this.observed=result;
+   if(op==='associate'){
+    this.clearDraft();
+    this.request=null;await this.load();this.card.load?.();
+    this.learnMessage='Associazione salvata. Puoi modificarla in Zone e Profili.';
+   }else if(op!=='view')this.learnMessage='';
+   status.textContent=this.learnMessage||'';
+   this.drawLearn();
+  }catch(e){
+   if(this.polling!==token)return;
+   this.learnMessage=({stale:'Sessione cambiata o evento scaduto. Ricarica le osservazioni.',unsafe:'Avvio consentito solo a centrale disinserita, senza altre sessioni.',exists:'Zona già presente. Usa Zone e Profili per modificarla.',invalid:'Controlla il nome e le periferiche. Ambiente e nome insieme possono occupare 60 caratteri.'})[e.code]||'Monitor non disponibile. Controlla la connessione e la versione.';
+   status.textContent=this.learnMessage;
+  }finally{if(this.polling===token)this.polling=null;if(op!=='view')this.writing=false}
+ }
+ clearDraft(){
+  this.el('draft').innerHTML='';this.draft=null;this.dirty=false;
+ }
+ drawLearn(){
+  const m=this.observed;if(!m)return;
+  const running=m.status==='running',allowed=this.h.states[this.cfg.panel]?.state==='disarmed';
+  const display=id=>esc(this.h.states[id]?.attributes.friendly_name||id);
+  const title={idle:'Pronto',running:'In ascolto',stopped:'Fermato',expired:'Tempo terminato',interrupted:'Interrotto · centrale non disinserita'}[m.status];
+  const clock=running?' · '+Math.floor(m.seconds/60)+':'+String(m.seconds%60).padStart(2,'0'):'';
+  const labels={alarm_msg:'DP 26 · Allarme',notification_msg:'DP 101 · Notifica',sub_state:'Stato periferica',sub_class:'Classe',sub_type:'Tipo',zone_attribute:'Attributo zona'};
+  const timed=this.data.plan?.profiles?.some(p=>p.enabled);
+  const buttons=`<div class="line"><b>${title}${clock}</b><button class="save" data-act="${running?'stopLearn':'startLearn'}" ${!running&&!allowed?'disabled':''}>${running?'Ferma ascolto':'Avvia · 10 min'}</button>${!running&&m.rows.length?'<button data-act="clearLearn">Cancella osservazioni</button>':''}</div>`;
+  this.el('learnControls').innerHTML=buttons;
+  const cards=Object.entries(m.values).map(([k,v])=>`<article><small>${labels[k]} · ${esc(k)}</small><b>${v==null?'Dato assente':esc(v)}</b></article>`).join('');
+  const events=m.rows.map(r=>{
+   const contact=r.key.startsWith('binary_sensor.');
+   const matches=(r.matches||[]).map(display).join(', ');
+   const detail=r.pending?'Confronto in corso…':r.ambiguous?'Coincidenza ambigua':r.partial?'Intervallo incompleto':matches?'Coincidenza temporale':'Nessuna apertura vicina';
+   const z=r.zone;
+   return `<article><small>${new Date(r.time).toLocaleTimeString('it-IT')} · ${contact?display(r.key):esc(r.key)}</small><b>${contact?(r.value==='on'?'Apertura':'Chiusura'):esc(r.value)}</b>${!contact?`<small>Prima · ${esc(r.before)}</small>`:''}
+   ${z?`<div class="line"><strong>Zona ${esc(z)}</strong>${m.known[z]?esc(m.known[z]):`<button data-act="draft" data-seq="${r.seq}" ${r.pending?'disabled':''}>Associa</button>`}</div><p class="warm">${detail}${matches?' · '+matches:''}</p>`:''}</article>`
+  }).join('');
+  const html=`<p class="muted">Solo lettura della cache Tuya. Il primo campione è il riferimento. Un valore già presente non identifica una nuova apertura. L’ascolto si interrompe se la centrale lascia lo stato disinserito.</p>
+  ${timed?'<p class="warm">Sono configurati inserimenti automatici. L’ascolto non li sospende.</p>':''}
+  <h2>Contatti monitorati · ${m.contacts.length}</h2><p>${m.contacts.map(display).join(' · ')||'Seleziona contatti porta o finestra in Configura.'}</p>
+  <h2>Valori della centrale</h2><div class="grid">${cards}</div>
+  <h2>Variazioni · ${m.rows.length}</h2><p class="muted">Rilevazioni nella cache ogni 2 secondi. Aperture entro ±10 secondi, da verificare manualmente. Ultime 200 variazioni, cancellate 30 minuti dopo la fine o al riavvio.</p>
+  <div class="grid">${events||'Nessuna variazione osservata. Messaggi identici o brevi possono non essere rilevati.'}</div>`;
+  if(this.learnHTML!==html){this.learnHTML=html;this.el('learnRows').innerHTML=html}
+ }
+ openDraft(seq){
+  const m=this.observed,r=m?.rows.find(x=>x.seq===seq);
+  if(!r?.zone||r.pending||m.known[r.zone])return;
+  if(this.dirty&&!confirm('Sostituire la bozza corrente?'))return;
+  this.draft={session:m.session,seq};this.dirty=true;
+  const choices=domain=>this.cfg.devices.filter(id=>id.startsWith(domain+'.')).map(id=>[id,(this.h.states[id]?.attributes.friendly_name||id)+(r.matches.includes(id)?' · coincidenza':'')]);
+  const box=this.el('draft');
+  box.innerHTML=`<article><h2>Associa zona ${esc(r.zone)}</h2><p>Verifica il numero sul dispositivo prima di salvare. I collegamenti sono locali. Nessun sensore è selezionato automaticamente.</p>
+  <div class="grid"><label>Nome<input id="learnName" maxlength="60" placeholder="Nome del sensore"></label><label>Ambiente<input id="learnArea" maxlength="40" placeholder="Facoltativo"></label>
+  <label>Sensore<select id="learnSensor">${this.options([['','Nessuno'],...choices('binary_sensor')],'')}</select></label>
+  <label>Telecamera<select id="learnCam">${this.options([['','Nessuna'],...choices('camera')],'')}</select></label></div>
+  <div class="line"><button data-act="discard">Annulla</button><button class="save" data-act="confirmLearn">Salva associazione</button></div></article>`;
+  box.scrollIntoView({block:'nearest'});
+ }
+
  options(items,current){
   return items.map(([id,label])=>`<option value="${esc(id)}" ${id===current?'selected':''}>${esc(label)}</option>`).join('')
  }
@@ -223,7 +291,7 @@ class SecuritySmart extends HTMLElement{
   super();this.attachShadow({mode:'open'});
   this.shadowRoot.innerHTML=`<style>${css}</style><main><header><div class="line"><button data-act="menu" aria-label="Menu">☰</button><b>Security Smart</b></div><div><button data-act="refresh">Aggiorna</button> <a href="/config/integrations/integration/security_smart">Configura</a></div></header>
   <div class="hero"><security-smart-card></security-smart-card><div class="box" id="memory"></div></div>
-  <p id="notice" role="status"></p><div id="live" class="box" hidden></div><div id="body"></div><div id="plan" hidden></div><div id="editor" hidden></div></main>`;
+  <p id="notice" role="status"></p><div id="live" class="box" hidden></div><div id="body"></div><div id="learning" hidden><div id="learnControls"></div><p role="status" class="warm" id="learnStatus"></p><div id="draft"></div><div id="learnRows"></div></div><div id="plan" hidden></div><div id="editor" hidden></div></main>`;
   this.el=id=>this.shadowRoot.querySelector('#'+id);
   this.card=this.shadowRoot.querySelector('security-smart-card');
   this.card.setConfig?.({title:'Centrale',show_zones:false});
@@ -232,8 +300,8 @@ class SecuritySmart extends HTMLElement{
  }
  set panel(p){this.cfg=p.config;this.paint()}
  set hass(h){const first=this.h?.connection!==h.connection;this.h=h;this.card.hass=h;if(this.stream&&this.el('live').lastElementChild)this.el('live').lastElementChild.hass=h;this.paint();if(first&&h.user?.is_admin)this.load()}
- connectedCallback(){this.timer=setInterval(()=>{if(!document.hidden)this.load()},15000);if(this.h)this.load()}
- disconnectedCallback(){if(this.stream)this.live(null);clearInterval(this.timer);this.request=null}
+ connectedCallback(){this.learnTimer=setInterval(()=>{if(this.tab==='Apprendimento'&&!document.hidden)this.observe()},2000);this.timer=setInterval(()=>{if(!document.hidden)this.load()},15000);if(this.h)this.load()}
+ disconnectedCallback(){clearInterval(this.learnTimer);this.polling=null;if(this.stream)this.live(null);clearInterval(this.timer);this.request=null}
  async load(){
   if(!this.h?.user?.is_admin||this.request)return;
   const request=this.request={};
@@ -246,6 +314,13 @@ class SecuritySmart extends HTMLElement{
  }
  async action(b){
   const {act,tab,filter}=b.dataset;
+  if(act==='startLearn'||act==='clearLearn'||act==='stopLearn'){
+   if(this.dirty&&act!=='stopLearn'){this.el('learnStatus').textContent='Salva o annulla prima la bozza.';return}
+   return this.observe({startLearn:'start',stopLearn:'stop',clearLearn:'clear'}[act])
+  }
+  if(act==='draft')return this.openDraft(Number(b.dataset.seq));
+  if(act==='discard')return this.clearDraft();
+  if(act==='confirmLearn'&&this.draft)return this.observe('associate',{...this.draft,name:this.el('learnName').value,area:this.el('learnArea').value,sensor:this.el('learnSensor').value,camera:this.el('learnCam').value});
   if(act==='menu')return this.dispatchEvent(new CustomEvent('hass-toggle-menu',{bubbles:true,composed:true}));
   if(act==='refresh'){this.card.load?.();return this.load()}
   if(act==='live')return this.live(b.dataset.id);
@@ -255,11 +330,13 @@ class SecuritySmart extends HTMLElement{
   if(act==='undoPlan'){this.dirty=false;this.planning=false;this.paint();return}
   if(act==='savePlan')return this.savePlan();
   if(tab||filter){
-   if(tab===this.tab&&['Zone','Profili'].includes(tab))return;
+   if(tab===this.tab&&['Zone','Profili','Apprendimento'].includes(tab))return;
    if(this.stream&&tab!=='Video')this.live(null);
    if(this.dirty&&!confirm('Abbandonare le modifiche?'))return;this.dirty=false;this.planning=false;
    if(tab!=='Zone'){this.dirty=false;this.editing=false}
+   if(this.tab==='Apprendimento')this.clearDraft();
    this.tab=tab||'Impianto';this.filter=filter||'Tutte';this.paint();
+   if(this.tab==='Apprendimento')this.observe();
    if(this.tab==='Registro')this.load();return;
   }
   if(act==='add'){this.row('','');this.dirty=true}
@@ -310,7 +387,7 @@ class SecuritySmart extends HTMLElement{
    return {id,name:s?.attributes.friendly_name||id,group,text,level,dc};
   };
   const data=devices.map(describe),lost=data.filter(d=>d.level==='warn'),active=data.filter(d=>d.level==='alert');
-  const tabs=['Impianto','Zone','Profili','Registro','Video','Antincendio'];
+  const tabs=['Impianto','Zone','Apprendimento','Profili','Registro','Video','Antincendio'];
   const filters=['Tutte',...new Set(data.map(d=>d.group)),'Senza dati','Da verificare'];
   const rows=data.filter(d=>this.filter==='Tutte'||this.filter===d.group||(this.filter==='Senza dati'&&d.level==='warn')||(this.filter==='Da verificare'&&d.level));
   const tag=(k,t,selected)=>`<button data-${k}="${esc(t)}" aria-pressed="${selected===t}">${esc(t)}</button>`;
@@ -335,6 +412,7 @@ class SecuritySmart extends HTMLElement{
     const danger=ds.some(d=>fireClasses.includes(d.dc)&&d.level==='alert');
     return `<article class="${danger?'alert':ds.some(d=>d.level==='warn')?'warn':''}"><b>${esc(lead.name)}</b>${live&&movement?'<p class="warm">Video disponibile · movimento senza dati</p>':''}${video?ds.filter(d=>d.id.startsWith('camera.')&&devices.includes(d.id)).map(d=>`<button data-act="live" data-id="${esc(d.id)}" ${d.level==='warn'?'disabled':''}>▶ Diretta · ${esc(d.name)}</button>`).join(''):''}${ds.map(line).join('')}</article>`}).join('')||'Nessun dispositivo associato.'}</div>`;
   }
+  this.el('learning').hidden=this.tab!=='Apprendimento';
   this.planEditor();
   this.el('notice').textContent=this.error||'';
   const html=`<div class="metrics"><button data-filter="Tutte"><strong>${data.length}</strong>Periferiche</button><button data-filter="Senza dati"><strong class="warm">${lost.length}</strong>Senza dati</button><button data-filter="Da verificare"><strong>${active.length+lost.length}</strong>Da verificare</button></div>
