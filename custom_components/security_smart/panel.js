@@ -1,4 +1,4 @@
-/* Security Smart Card 0.5.0 */
+/* Security Smart Card 0.8.0 */
 {
 const names={away:'Totale',home:'Parziale',night:'Notte',disarm:'Disinserisci'};
 const states={armed_away:'Totale',armed_home:'Parziale',armed_night:'Notte',pending:'In attesa',arming:'Inserimento',disarming:'Disinserimento',disarmed:'Disinserito',triggered:'Allarme in corso',unavailable:'Non disponibile',unknown:'Sconosciuto'};
@@ -28,7 +28,7 @@ class SmartCard extends HTMLElement {
       const data=await this.h.callWS({type:'security_smart/info'});
       if(ticket!==this.ticket)return;
       this.info=data;this.note='';
-    }catch{if(ticket!==this.ticket)return;this.info=null;this.note='Configura Security Smart 0.5.0 in Home Assistant'}
+    }catch{if(ticket!==this.ticket)return;this.info=null;this.note='Configura Security Smart 0.8.0 in Home Assistant'}
     this.render();
   }
   cancel(){clearTimeout(this.timer);this.mode=null;this.note='';this.render()}
@@ -36,7 +36,7 @@ class SmartCard extends HTMLElement {
     if(!k||this.sending)return;
     if(k==='refresh'){this.cancel();this.load();return}
     if(k==='cancel'){this.cancel();return}
-    if(k==='zones'){this.open=!this.open;this.render();return}
+    if(k==='zones'){this.open=!this.open;if(this.open)this.load();this.render();return}
     this.profileChoice = k.startsWith('profile:')?this.info?.profiles?.[Number(k.slice(8))]:this.mode?this.profileChoice:null;
     if(k.startsWith('profile:')&&this.profileChoice)k=this.profileChoice.mode;
     if(Object.hasOwn(names,k)){
@@ -115,6 +115,11 @@ class SmartCard extends HTMLElement {
     ${controls&&!this.mode&&extras&&this.opts.show_profiles!==false?`<div class="row" style="margin-top:10px">${extras}</div>`:''}
     ${!this.mode&&this.opts.show_zones!==false?`<footer class="row"><small>Memoria RF · ${zone?'zona '+safe(zone):'nessuna zona'}</small>${btn('zones',this.open?'Chiudi zone':'Zone RF')}</footer>
     ${this.open?Object.entries(cfg.zones).map(([z,n])=>`<p>${safe(z)} · ${safe(n)}</p>`).join('')||'<p>Nessuna zona configurata</p>':''}`:''}`:''}
+    ${cfg&&this.open&&!this.mode&&this.opts.show_zones!==false&&cfg.inventory?.length?`<h3>Inventario radio · ${cfg.inventory.length}</h3>${cfg.inventory.map(x=>{
+      const local=x.local||{}, contact=local.contact, state=contact&&all[contact]?.state;
+      const name=x.group?'Telecomando':({0:'Volumetrico',1:'Magnetico',10:'Possibile campanello'}[x.kind]||'Rilevatore');
+      return `<p><b>${name} #${x.serial}</b> · ${safe([local.label||x.name,local.area].filter(Boolean).join(' · '))}${contact?' · '+safe(all[contact]?.attributes.friendly_name||contact)+' · '+(state==='on'?'Aperto':state==='off'?'Chiuso':'Senza dati'):''}</p>`
+    }).join('')}`:''}
     <p role="status">${safe(this.note)}</p></ha-card>`;
     if(this.last!==html){this.last=html;this.shadowRoot.innerHTML=html}
   }
@@ -155,7 +160,7 @@ class SecuritySmart extends HTMLElement{
   const previous=this.inventory;
   box.innerHTML='<p role="status">Lettura DP 38 in corso…</p>';
   try{
-   this.inventory=await this.h.callWS({type:'security_smart/radio',panel:this.cfg.panel,op,serial});
+   this.inventory=await this.h.callWS({type:'security_smart/radio',panel:this.cfg.panel,op,serial,group:this.rfGroup||0});
    this.radioText=({view:'Memoria locale · nessuna richiesta alla centrale',received:'Nuova risposta compatibile ricevuta',partial:'Elenco parziale · controlla i singoli numeri',rejected:'Richiesta non accettata da Tuya',unchanged:'Nessuna variazione della risposta in 12 secondi. Il dato precedente rimane in memoria.',unknown:'Dato non riconosciuto o risposta incompleta'})[this.inventory.outcome];
   }catch(e){
    this.inventory=previous;
@@ -167,17 +172,27 @@ class SecuritySmart extends HTMLElement{
   const box=this.el('radio');
   const disabled=!m?.supported||this.h.states[this.cfg.panel]?.state!=='disarmed'?'disabled':'';
   const display=(v,map)=>v===255?'Non riportato':(map[v]||'Codice '+v);
+  const remote=this.rfGroup===1;
+  const contacts=this.cfg.devices.filter(id=>id.startsWith('binary_sensor.')&&['door','window','opening','garage_door'].includes(this.h.states[id]?.attributes.device_class)).map(id=>[id,this.h.states[id].attributes.friendly_name||id]);
+  const kind=x=>remote?'Telecomando':display(x.kind,{0:'Movimento PIR',1:'Contatto porta/finestra',2:'Fumo',3:'Gas',4:'Monossido',10:'Possibile campanello'});
   const title={count:'Conteggio',list:'Elenco',detail:'Dettaglio'};
-  box.innerHTML=`<div class="box"><div class="line"><b>G30 · Rilevatori radio</b><button data-act="rf-view">Aggiorna cache</button></div>
+  box.innerHTML=`<div class="box"><div class="line"><b>G30 · Inventario radio</b><button data-act="rf-view">Aggiorna cache</button></div>
+  <div class="line"><button data-act="rf-group" data-group="0" aria-pressed="${!remote}">Rilevatori e campanello</button><button data-act="rf-group" data-group="1" aria-pressed="${remote}">Telecomandi</button></div>
   <p class="muted">Solo interrogazioni di lettura alla centrale disinserita. Leggi prima il conteggio, poi l’elenco. Una scheda può essere preconfigurata. Numero periferica e zona di allarme possono differire.</p>
-  <h2>${m?.count??'—'} schede dichiarate · ${m?.items.length??0} schede lette</h2>
+  <h2>${m?.count??'—'} schede dichiarate · ${m?.items.length??0} schede in archivio</h2><p>Ultime letture salvate, anche da sessioni precedenti. Verifica gli ID prima di assegnare i nomi. Il profilo parziale resta da verificare.</p>
   <div class="line"><button data-act="rf-count" ${disabled}>Leggi conteggio</button><button class="save" data-act="rf-list" ${disabled}>Leggi elenco</button></div>
   <div class="line"><input type="number" id="rfNum" aria-label="Numero periferica" min="1" max="255" step="1" placeholder="Numero periferica" style="width:185px"><button data-act="rf-detail" ${disabled}>Leggi dettaglio</button></div>
   <p class="warm" role="status">${esc(this.radioText)} ${m&&!m.supported?'Verifica disponibilità del DP 38 e del gestore Tuya.':''}</p></div>
-  <div class="grid">${(m?.items||[]).map(x=>`<article><small>Periferica ${x.serial} · ${esc(x.source)} · ${new Date(x.time).toLocaleTimeString('it-IT')}</small>
-  <h2>${esc(x.name||display(x.kind,['Movimento PIR','Contatto porta/finestra','Fumo','Gas','Monossido']))}</h2>
-  <p>Tipo · ${display(x.kind,['Movimento PIR','Contatto porta/finestra','Fumo','Gas','Monossido'])}<br>Attributo zona · ${display(x.attribute,[])}<br>Stato · ${display(x.status,['Normale','Allarme','Guasto','Altro'])}<br>Batteria · ${display(x.battery,['Normale','Avviso'])}<br>Collegamento · ${display(x.link,['Attivo','Disattivato'])}</p>
-  <button data-act="rf-draft" data-serial="${x.serial}">Prepara importazione locale</button></article>`).join('')}</div>
+  <div class="grid">${(m?.items||[]).map(x=>`<article><small>Periferica ${x.serial} · ${esc(x.source)} · ${new Date(x.time).toLocaleString('it-IT')}</small>
+  <h2>${esc(x.local?.label||x.name||kind(x))}</h2>
+  <p>Tipo · ${kind(x)}<br>Attributo zona · ${display(x.attribute,[])}<br>Stato · ${display(x.status,['Normale','Allarme','Guasto','Altro'])}<br>Batteria · ${display(x.battery,['Normale','Avviso'])}<br>Collegamento · ${display(x.link,['Attivo','Disattivato'])}</p>
+  <p>${esc(x.local?.area)} ${esc(x.local?.contact)}</p>
+  <details><summary>Modifica dati locali</summary>
+  <label>Nome <input maxlength="60" class="rfName" value="${esc(x.local?.label)}"></label>
+  <label>Ambiente <input maxlength="60" class="rfArea" value="${esc(x.local?.area)}"></label>
+  ${!remote&&x.kind===1?`<label>Contatto della stessa porta <select class="rfContact" style="max-width:100%">${this.options([['','Nessuno'],...contacts],x.local?.contact||'')}</select></label>`:''}
+  <button class="save" data-act="rf-save" data-serial="${x.serial}">Salva in Home Assistant</button></details>
+  ${remote?'':`<button data-act="rf-draft" data-serial="${x.serial}">Prepara importazione locale</button>`}</article>`).join('')}</div>
   <h2>Diagnostica DP 38</h2><div class="box">${(m?.events||[]).map(e=>`<div class="line"><time>${new Date(e.time).toLocaleTimeString('it-IT')}</time><span>${title[e.op]} · ${esc(e.source)}</span><strong>${e.ids.length?'ID '+e.ids.join(', '):e.count}</strong></div>`).join('')||'Nessuna risposta valida osservata.'}</div>`;
  }
 
@@ -327,7 +342,7 @@ class SecuritySmart extends HTMLElement{
   <p id="notice" role="status"></p><div id="live" class="box" hidden></div><div id="body"></div><div id="radio" hidden></div><div id="learning" hidden><div id="learnControls"></div><p role="status" class="warm" id="learnStatus"></p><div id="draft"></div><div id="learnRows"></div></div><div id="plan" hidden></div><div id="editor" hidden></div></main>`;
   this.el=id=>this.shadowRoot.querySelector('#'+id);
   this.card=this.shadowRoot.querySelector('security-smart-card');
-  this.card.setConfig?.({title:'Centrale',show_zones:false});
+  this.card.setConfig?.({title:'Centrale',show_zones:true});
   this.tab='Impianto';this.filter='Tutte';this.data={rows:[],groups:[],zone_names:''};
   this.shadowRoot.addEventListener?.('click',e=>{const b=e.target.closest('button');if(b)this.action(b)});
  }
@@ -347,11 +362,25 @@ class SecuritySmart extends HTMLElement{
  }
  async action(b){
   const {act,tab,filter}=b.dataset;
+  if(act==='rf-group'){
+   if(this.reading)return;
+   this.rfGroup=Number(b.dataset.group);this.inventory=null;return this.radio()
+  }
+  if(act==='rf-save'){
+   if(this.reading)return;
+   const field=s=>b.closest('article').querySelector(s)?.value||'';
+   this.reading=true;
+   try{
+    await this.h.callWS({type:'security_smart/radio_edit',panel:this.cfg.panel,group:this.rfGroup||0,serial:Number(b.dataset.serial),label:field('.rfName'),area:field('.rfArea'),contact:field('.rfContact')});
+   }catch{this.el('radio').querySelector('[role=status]').textContent='Salvataggio non riuscito. Verifica il contatto.';return}
+   finally{this.reading=false}
+   this.card?.load?.();return this.radio()
+  }
   if(act==='rf-draft'){
    const rec=this.inventory?.items.find(i=>i.serial===Number(b.dataset.serial));
    if(!rec||!this.data.panel||!confirm('Preparare una bozza locale? Inserisci il numero di zona verificato e scegli Salva zone per confermare.'))return;
    this.tab='Zone';this.editing=false;this.paint();
-   this.row('',(rec.name||'Rilevatore')+' · RF '+rec.serial);
+   this.row('',(rec.local?.label||rec.name||'Rilevatore')+' · RF '+rec.serial);
    this.dirty=true;this.el('list').lastElementChild.querySelector('input').focus();return;
   }
   if(act?.startsWith('rf-')){

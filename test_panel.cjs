@@ -37,3 +37,6 @@ p.drawRadio();
 assert.match(p.el('radio').innerHTML,/2 schede dichiarate/);
 assert.match(p.el('radio').innerHTML,/Contatto porta/);
 assert.doesNotMatch(p.el('radio').innerHTML,/<img>/);
+p.rfGroup=1;p.drawRadio();
+assert.match(p.el('radio').innerHTML,/Tipo · Telecomando/);
+assert.doesNotMatch(p.el('radio').innerHTML,/rf-draft|rfContact/);

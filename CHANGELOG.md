@@ -1,3 +1,6 @@
+## 0.8.0
+Inventario locale persistente, lettura separata dei telecomandi, nomi, ambienti e contatti associati nella card.
+
 ## 0.7.1
 Il conteggio totale proviene solo dalla risposta di conteggio. La lettura non termina al primo gruppo quando sono attese più schede. Ordinamento numerico.
 

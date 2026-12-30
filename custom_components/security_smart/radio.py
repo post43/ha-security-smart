@@ -11,20 +11,88 @@ from .discovery import zones
 
 RADIO="security_smart_radio"
 
-def record(book,raw,origin):
+async def setup_radio(hass,entry,cfg):
+    from homeassistant.helpers.storage import Store
+    store=Store(hass,1,"security_smart.radio."+entry.entry_id,private=True)
+    data=await store.async_load() or {}
+    groups=[dict(items={},events=[]) for _ in range(2)]
+    if data.get("panel")==cfg["panel"]:
+        for group,saved in zip(groups,data["groups"]):
+            group.update(saved)
+            group["items"]={int(k):v for k,v in saved["items"].items()}
+    root=hass.data[RADIO]=dict(groups=groups,store=store,panel=cfg["panel"],busy=False,next=0)
+
+
+    from datetime import timedelta
+    from homeassistant.core import callback
+    from homeassistant.helpers.event import async_track_time_interval
+    from .sensor import cached
+
+    @callback
+    def observe(_):
+        if root["busy"] or root is not hass.data.get(RADIO):
+            return
+        raw=cached(hass,root["panel"],"sub_admin")
+        if raw and raw!=root.get("last"):
+            root["last"]=raw
+            record(root,raw,"cache")
+
+    entry.async_on_unload(async_track_time_interval(hass,observe,timedelta(seconds=2)))
+
+
+def snapshot(root):
+    return {"panel":root["panel"],"groups":root["groups"]}
+
+
+def inventory(hass):
+    return [dict(group=i,**group["items"][key])
+            for i,group in enumerate(hass.data.get(RADIO,{}).get("groups",[]))
+            for key in sorted(group["items"])]
+
+
+@ws.websocket_command({vol.Required("type"):"security_smart/radio_edit",
+    vol.Required("panel"):str,vol.Required("group"):vol.In([0,1]),
+    vol.Required("serial"):vol.All(int,vol.Range(min=0,max=255)),
+    vol.Required("label"):vol.All(str,vol.Length(max=60)),
+    vol.Required("area"):vol.All(str,vol.Length(max=60)),vol.Required("contact"):str})
+@ws.require_admin
+@ws.async_response
+async def edit_radio(hass,connection,msg):
+    cfg=hass.data.get(KEY)
+    root=hass.data.get(RADIO)
+    contact=msg["contact"]
+    state=hass.states.get(contact) if contact and cfg and contact in cfg["devices"] else None
+    if (not cfg or not root or msg["panel"]!=cfg["panel"] or type(msg["group"]) is not int
+            or type(msg["serial"]) is not int):
+        return connection.send_error(msg["id"],"invalid","Centrale non valida")
+    group=root["groups"][msg["group"]]
+    row=group["items"].get(msg["serial"])
+    if not row or (contact and (msg["group"] or row["kind"]!=1 or not state
+            or not contact.startswith("binary_sensor.") or state.attributes.get("device_class") not in
+            ("door","window","opening","garage_door"))):
+        return connection.send_error(msg["id"],"invalid","Contatto non valido")
+    row["local"]={k:msg[k].strip() for k in ("label","area","contact")}
+    await root["store"].async_save(snapshot(root))
+    connection.send_result(msg["id"],True)
+
+
+def record(root,raw,origin):
     try:
         packet=parse(raw)
     except ValueError:
         return None
     stamp=datetime.now(timezone.utc).isoformat()
+    book=root["groups"][packet["category"]]
     merge(book,packet,stamp,origin)
     book["events"].insert(0,dict(time=stamp,op=packet["op"],source=origin,
         count=packet["count"],ids=[x["serial"] for x in packet["items"]]))
     del book["events"][20:]
+    root["store"].async_delay_save(lambda:snapshot(root),1)
     return packet
 
 
 @ws.websocket_command({vol.Required("type"):"security_smart/radio",vol.Required("panel"):str,
+    vol.Optional("group",default=0):vol.In([0,1]),
     vol.Required("op"):vol.In(["view","count","list","detail"]),
     vol.Optional("serial",default=0):vol.All(int,vol.Range(min=0,max=255))})
 @ws.require_admin
@@ -36,21 +104,20 @@ async def radio(hass,connection,msg):
         connection.send_error(msg["id"],code,"Richiesta radio non eseguita")
     if not cfg or cfg["panel"]!=msg["panel"]:
         return fail("inactive")
-    book=hass.data.get(RADIO)
-    if not book:
+    root=hass.data.get(RADIO)
+    if not root or type(msg["group"]) is not int:
         return fail("inactive")
+    book=root["groups"][msg["group"]]
     found=tuya_device(hass,cfg["panel"])
-    if not found:
-        return fail("offline")
-    manager,uid,device=found
-    status=device.status
+    manager,uid,device=found or (None,None,None)
+    status=device.status if device else {}
     category=getattr(device,"category",None)
     send=getattr(manager,"send_commands",None)
     supported=category=="mal" and "sub_admin" in status and callable(send)
     raw=status.get("sub_admin")
-    if raw!=book.get("last") and not book["busy"]:
-        record(book,raw,"cache")
-        book["last"]=raw
+    if raw!=root.get("last") and not root["busy"]:
+        record(root,raw,"cache")
+        root["last"]=raw
     def result(outcome):
         connection.send_result(msg["id"],dict(outcome=outcome,count=book.get("count"),
             items=[book["items"][k] for k in sorted(book["items"])],events=book["events"],supported=supported,
@@ -61,18 +128,18 @@ async def radio(hass,connection,msg):
     if not supported:
         return fail("unsupported")
     try:
-        payload=query(op,msg["serial"])
+        payload=query(op,msg["serial"],msg["group"])
     except ValueError:
         return fail("invalid")
-    if book["busy"] or monotonic()<book["next"]:
+    if root["busy"] or monotonic()<root["next"]:
         return fail("busy")
     def ready():
         state=hass.states.get(cfg["panel"])
         return cfg is hass.data.get(KEY) and state and state.state=="disarmed" and getattr(device,"online",False)
     if not ready():
         return fail("state")
-    book["busy"]=True
-    book["next"]=monotonic()+3
+    root["busy"]=True
+    root["next"]=monotonic()+3
     async def dispatch():
         args=(uid,[{"code":"sub_admin","value":payload}])
         if inspect.iscoroutinefunction(send):
@@ -94,16 +161,16 @@ async def radio(hass,connection,msg):
                 return fail("state")
             current=getattr(manager,"device_map",{}).get(uid)
             value=current.status.get("sub_admin") if current else None
-            if value and value!=book.get("last"):
-                book["last"]=value
-                packet=record(book,value,"variazione")
+            if value and value!=root.get("last"):
+                root["last"]=value
+                packet=record(root,value,"variazione")
                 if not packet:
                     invalid=True
-                elif packet["op"]==op and (op!="detail" or packet["items"][0]["serial"]==msg["serial"]):
+                elif packet["category"]==msg["group"] and packet["op"]==op and (op!="detail" or packet["items"][0]["serial"]==msg["serial"]):
                     seen.update(item["serial"] for item in packet["items"])
                     matched=True
             if matched and complete(op,seen,book.get("count")):
                 return result("received")
         return result("partial" if matched else "unknown" if invalid else "unchanged")
     finally:
-        book["busy"]=False
+        root["busy"]=False

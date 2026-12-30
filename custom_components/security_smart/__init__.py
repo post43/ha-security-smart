@@ -12,13 +12,14 @@ PLATFORMS = [Platform.SENSOR]
 
 async def async_setup_entry(hass, entry):
     from homeassistant.components import websocket_api
-    from .radio import RADIO, radio
+    from .radio import RADIO, radio, setup_radio, edit_radio
     from .monitor import install, monitor
     from .automation import save_plan
     from .commands import info, command
     from .dashboard import dashboard, save_zones, start
     if not hass.data.get(DOMAIN+"_ws"):
         websocket_api.async_register_command(hass,radio)
+        websocket_api.async_register_command(hass,edit_radio)
         websocket_api.async_register_command(hass,monitor)
         websocket_api.async_register_command(hass,save_plan)
         websocket_api.async_register_command(hass,info)
@@ -35,13 +36,13 @@ async def async_setup_entry(hass, entry):
     await panel_custom.async_register_panel(
         hass, frontend_url_path=PATH, webcomponent_name="security-smart-panel",
         sidebar_title="Security Smart", sidebar_icon="mdi:shield-home-outline",
-        module_url=URL + "?v=0.7.1", require_admin=True,
+        module_url=URL + "?v=0.8.0", require_admin=True,
         config={k: cfg[k] for k in ("panel","devices")},
     )
     try:
         await start(hass,entry,cfg)
         install(hass,entry,cfg)
-        hass.data[RADIO]={"items":{},"events":[],"busy":False,"next":0}
+        await setup_radio(hass,entry,cfg)
         entry.async_on_unload(lambda:hass.data.pop(RADIO,None))
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     except Exception:
@@ -57,6 +58,10 @@ async def async_unload_entry(hass, entry):
         hass.data[DOMAIN+"_active"]=active
         return False
     from .dashboard import DASH
+    from .radio import RADIO, snapshot
+    root=hass.data.get(RADIO)
+    if root:
+        await root["store"].async_save(snapshot(root))
     record=hass.data.pop(DASH,None)
     if record:
         _,log,store=record
@@ -67,4 +72,5 @@ async def async_unload_entry(hass, entry):
 
 async def async_remove_entry(hass,entry):
     from homeassistant.helpers.storage import Store
+    await Store(hass,1,"security_smart.radio."+entry.entry_id,private=True).async_remove()
     await Store(hass,1,"security_smart.history."+entry.entry_id,private=True).async_remove()

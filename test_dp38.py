@@ -29,3 +29,18 @@ for start,n in ((0,5),(5,5),(10,2)):
     assert complete("list",seen,book["count"])==(start==10)
 assert sorted(book["items"])==list(range(12))
 assert not complete('list',seen,None)
+assert query('list',0,1)=='AgE=' and query('count',0,1)=='AQE='
+assert query('detail',2,1)=='AwEC'
+remotes={'items':{}}
+packet=parse(raw('020102010c00ffffffff020c00ffffffff'))
+assert packet['category']==1
+merge(remotes,packet,'t','test')
+assert list(remotes['items'])==[1,2]
+remotes['items'][1]['local']={'label':'A'}
+merge(remotes,packet,'t','test')
+assert remotes['items'][1]['local']=={'label':'A'} and not book['items'][1]['local']
+for cat in [-1,2,True,255]:
+    try: query('count',0,cat)
+    except ValueError: continue
+    raise AssertionError
+assert parse('AgECAQwA/////wIMAP//////')==packet
