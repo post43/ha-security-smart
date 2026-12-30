@@ -1,6 +1,11 @@
-# Security Smart G30 · 0.10.0
+# Security Smart G30 · 0.11.0
 
 Integrazione sperimentale con comandi facoltativi per Home Assistant. Decodifica i messaggi Tuya di una centrale TUGARD G30. Una zona memorizzata può appartenere a un allarme passato.
+
+## LAN G30 · 0.11.0
+Aggiorna l’integrazione da HACS e riavvia Home Assistant. La card resta alla 0.9.0. Nel pannello amministrativo LAN G30 indica solo l’IPv4 privato della centrale. Leggi stato LAN usa TinyTuya 1.22.1 con la chiave già presente nella sessione Tuya di Home Assistant. Richiede la centrale disinserita e disponibile in Tuya. Nessuna ricerca in rete, nessun invio periodico. In automatico prova 3.3, 3.4 e 3.5 e si ferma alla prima risposta con DP.
+
+Ripeti la lettura per confrontare due condizioni sullo stesso indirizzo e protocollo. Il riferimento è l’ultima risposta valida in memoria, condivisa tra amministratori fino al riavvio o alla ricarica. I DP 24, 36, 37 e 39 mostrano codici selezionati. Gli altri contenuti sono omessi. Una variazione non dimostra lo stato di una porta.
 
 ## Radio G30 · 0.9.0
 Aggiorna anche la card. La categoria 3 è riservata ai tag RFID. Le schede in categoria 1 restano da verificare e possono essere classificate localmente. Il conteggio indica schede, anche preconfigurate. Usa Identifica sensore per confrontare le zone dopo due prove distinte. La guida non associa automaticamente i numeri RF.

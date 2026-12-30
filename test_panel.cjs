@@ -47,3 +47,8 @@ assert.doesNotMatch(p.el('radio').innerHTML,/rf-draft|rfContact|rfIdentity/);
 p.guide=0;p.drawLearn();assert.match(p.el('learnControls').innerHTML,/Verifica sensore RF #0/);
 p.observed={...p.observed,cache:true,listening:true,dps:['a','<img>'],reports:2,changes:1,repeats:1};
 p.drawLearn();assert.match(p.learnHTML,/Segnale Tuya collegato/);assert.match(p.learnHTML,/2 aggiornamenti Tuya/);assert.doesNotMatch(p.learnHTML,/<img>/);
+p.tab='LAN G30';p.paint();
+assert.match(p.el('lan').innerHTML,/Leggi stato LAN/);
+assert.doesNotMatch(p.el('lan').innerHTML,/type="password"/);
+const lanRows=p.lanRows([{dp:39,name:'<img>',result:'changed',value:'0',equal:false}]);
+assert.match(lanRows,/Variato/);assert.doesNotMatch(lanRows,/<img>/);

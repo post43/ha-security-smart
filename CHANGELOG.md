@@ -1,3 +1,6 @@
+## 0.11.0
+Diagnostica LAN manuale con TinyTuya, confronto DP e cache Tuya. Nessuna modifica alla card.
+
 ## 0.10.0
 Monitor passivo delle proprietà disponibili e degli aggiornamenti Tuya, incluse ripetizioni e coincidenze con i contatti. Card invariata alla 0.9.0.
 

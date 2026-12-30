@@ -158,6 +158,39 @@ input{width:100%;min-width:0;background:#091828}#notice{color:var(--amber)}#noti
 @media(max-width:740px){.hero{grid-template-columns:1fr}.metrics{gap:5px}.metrics button{padding:8px;font-size:12px}nav button{padding:8px 11px}header b{font-size:15px}.fields{grid-template-columns:66px 1fr auto}}
 `;
 class SecuritySmart extends HTMLElement{
+ lanForm(){
+  const box=this.el('lan');
+  box.hidden=this.tab!=='LAN G30';
+  if(box.hidden||this.lanReady)return;
+  this.lanReady=true;
+  box.innerHTML=`<article><h2>Confronto LAN e Tuya</h2>
+  <p>Lettura manuale a centrale disinserita. Chiave gestita da Home Assistant. Nessuna modifica alla G30.</p>
+  <div class="line"><label>IPv4 della centrale <input id="lanHost" autocomplete="off" maxlength="15" placeholder="Indirizzo privato"></label>
+  <label>Protocollo <select id="lanVersion"><option value="auto">Automatico</option><option>3.3</option><option>3.4</option><option>3.5</option></select></label>
+  <button class="save" data-act="lan-read">Leggi stato LAN</button></div>
+  <p role="status" id="lanNote"></p></article><div id="lanResult"></div>`;
+ }
+ async readLan(button){
+  if(this.lanBusy)return;
+  const note=this.el('lanNote'),result=this.el('lanResult');
+  const address=this.el('lanHost').value.trim(),version=this.el('lanVersion').value;
+  if(this.h.states[this.cfg.panel]?.state!=='disarmed'){note.textContent='Centrale non disinserita';return}
+  if(!confirm('Leggere lo stato della G30 a '+address+'? La modalità automatica prova fino a tre versioni del protocollo.'))return;
+  this.lanBusy=true;button.disabled=true;note.textContent='Lettura in corso…';result.innerHTML='';
+  try{
+   const data=await this.h.callWS({type:'security_smart/lan',panel:this.cfg.panel,address,version});
+   note.textContent=address+' · Protocollo '+data.version+' · '+data.count+' DP ricevuti · '+new Date(data.time).toLocaleString('it-IT');
+   this.el('lanVersion').value=data.version;
+   result.innerHTML=this.lanRows(data.rows);
+  }catch(e){
+   note.textContent=({state:'Serve la centrale disinserita',offline:'G30 non disponibile tramite Tuya',address:'Inserisci un indirizzo IPv4 privato',busy:'Attendi qualche secondo',key_missing:'Chiave locale non disponibile nel dispositivo Tuya',no_data:'Nessuna risposta DP valida. Verifica indirizzo, rete, chiave e protocollo.'})[e.code]||'Lettura non riuscita';
+  }finally{this.lanBusy=false;button.disabled=false}
+ }
+ lanRows(rows){
+  const labels={first:'Prima lettura',same:'Invariato',changed:'Variato',new:'Comparso',missing:'Scomparso',absent:'Assente'};
+  return `<div class="box"><p>Confronto con la lettura LAN precedente sullo stesso indirizzo e protocollo. La cache Tuya può essere in ritardo o usare codifiche diverse.</p>
+  ${rows.map(r=>`<div class="line"><b>DP ${esc(r.dp)} · ${esc(r.name||'Altro')}</b><span>${esc(r.value??'—')} · ${labels[r.result]}</span><small>Cache Tuya · ${r.equal==null?'non confrontabile':r.equal?'uguale':'diversa'}</small></div>`).join('')}</div>`
+ }
  async radio(op='view',serial=0){
   if(this.reading||!this.h?.user?.is_admin)return;
   const box=this.el('radio');
@@ -357,7 +390,7 @@ class SecuritySmart extends HTMLElement{
   super();this.attachShadow({mode:'open'});
   this.shadowRoot.innerHTML=`<style>${css}</style><main><header><div class="line"><button data-act="menu" aria-label="Menu">☰</button><b>Security Smart</b></div><div><button data-act="refresh">Aggiorna</button> <a href="/config/integrations/integration/security_smart">Configura</a></div></header>
   <div class="hero"><security-smart-card></security-smart-card><div class="box" id="memory"></div></div>
-  <p id="notice" role="status"></p><div id="live" class="box" hidden></div><div id="body"></div><div id="radio" hidden></div><div id="learning" hidden><div id="learnControls"></div><p role="status" class="warm" id="learnStatus"></p><div id="draft"></div><div id="learnRows"></div></div><div id="plan" hidden></div><div id="editor" hidden></div></main>`;
+  <p id="notice" role="status"></p><div id="live" class="box" hidden></div><div id="body"></div><div id="lan" hidden></div><div id="radio" hidden></div><div id="learning" hidden><div id="learnControls"></div><p role="status" class="warm" id="learnStatus"></p><div id="draft"></div><div id="learnRows"></div></div><div id="plan" hidden></div><div id="editor" hidden></div></main>`;
   this.el=id=>this.shadowRoot.querySelector('#'+id);
   this.card=this.shadowRoot.querySelector('security-smart-card');
   this.card.setConfig?.({title:'Centrale',show_zones:true});
@@ -380,6 +413,7 @@ class SecuritySmart extends HTMLElement{
  }
  async action(b){
   const {act,tab,filter}=b.dataset;
+  if(act==='lan-read')return this.readLan(b);
   if(act==='identify'){
    this.guide=Number(b.dataset.serial);
    return this.action({dataset:{tab:'Apprendimento'}})
@@ -484,7 +518,7 @@ class SecuritySmart extends HTMLElement{
    return {id,name:s?.attributes.friendly_name||id,group,text,level,dc};
   };
   const data=devices.map(describe),lost=data.filter(d=>d.level==='warn'),active=data.filter(d=>d.level==='alert');
-  const tabs=['Impianto','Zone','Radio G30','Apprendimento','Profili','Registro','Video','Antincendio'];
+  const tabs=['Impianto','Zone','Radio G30','LAN G30','Apprendimento','Profili','Registro','Video','Antincendio'];
   const filters=['Tutte',...new Set(data.map(d=>d.group)),'Senza dati','Da verificare'];
   const rows=data.filter(d=>this.filter==='Tutte'||this.filter===d.group||(this.filter==='Senza dati'&&d.level==='warn')||(this.filter==='Da verificare'&&d.level));
   const tag=(k,t,selected)=>`<button data-${k}="${esc(t)}" aria-pressed="${selected===t}">${esc(t)}</button>`;
@@ -509,6 +543,7 @@ class SecuritySmart extends HTMLElement{
     const danger=ds.some(d=>fireClasses.includes(d.dc)&&d.level==='alert');
     return `<article class="${danger?'alert':ds.some(d=>d.level==='warn')?'warn':''}"><b>${esc(lead.name)}</b>${live&&movement?'<p class="warm">Video disponibile · movimento senza dati</p>':''}${video?ds.filter(d=>d.id.startsWith('camera.')&&devices.includes(d.id)).map(d=>`<button data-act="live" data-id="${esc(d.id)}" ${d.level==='warn'?'disabled':''}>▶ Diretta · ${esc(d.name)}</button>`).join(''):''}${ds.map(line).join('')}</article>`}).join('')||'Nessun dispositivo associato.'}</div>`;
   }
+  this.lanForm();
   this.el('radio').hidden=this.tab!=='Radio G30';
   this.el('learning').hidden=this.tab!=='Apprendimento';
   this.planEditor();
