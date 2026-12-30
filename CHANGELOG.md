@@ -1,3 +1,6 @@
+## 0.9.0
+Lettura RFID separata, codici DP 38, verifica guidata e ultime variazioni per scheda.
+
 ## 0.8.0
 Inventario locale persistente, lettura separata dei telecomandi, nomi, ambienti e contatti associati nella card.
 

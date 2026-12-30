@@ -1,8 +1,10 @@
-"""Tuya mal detectors and remotes. No management writes."""
+"""Tuya mal detectors, remotes and RFID. No management writes."""
 import base64
 
+CATEGORIES = (0, 1, 3)
+
 def query(op, serial=0, category=0):
-    if type(category) is not int or category not in (0,1) or type(serial) is not int:
+    if type(category) is not int or category not in CATEGORIES or type(serial) is not int:
         raise ValueError
     if op=="count" and serial==0:
         request=bytes((1,category))
@@ -19,7 +21,7 @@ def parse(raw):
     if not isinstance(raw,str) or len(raw)>2048:
         raise ValueError
     b=base64.b64decode(raw,validate=True)
-    if len(b)<3 or b[1] not in (0,1) or b[0] not in (1,2,3):
+    if len(b)<3 or b[1] not in CATEGORIES or b[0] not in (1,2,3):
         raise ValueError
     op=b[0]
     if op==1:
@@ -56,7 +58,18 @@ def merge(book, packet, stamp, origin):
     if packet["op"]=="count":
         book["count"]=packet["count"]
     for row in packet["items"]:
-        book["items"][row["serial"]]=dict(row,local=book["items"].get(row["serial"],{}).get("local",{}),time=stamp,source=origin)
+        previous=book["items"].get(row["serial"],{})
+        history=previous.get("changes",[])
+        if previous.get("kind")==row["kind"]:
+            for key in ("status","battery","link"):
+                before=previous.get(key,255)
+                after=row[key]
+                if before!=after and 255 not in (before,after):
+                    history=[dict(time=stamp,key=key,before=before,after=after),*history[:4]]
+        else:
+            history=[]
+        book["items"][row["serial"]]=dict(row,local=previous.get("local",{}),
+            changes=history,time=stamp,source=origin)
 
 
 def complete(op,seen,total):

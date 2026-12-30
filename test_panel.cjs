@@ -40,3 +40,8 @@ assert.doesNotMatch(p.el('radio').innerHTML,/<img>/);
 p.rfGroup=1;p.drawRadio();
 assert.match(p.el('radio').innerHTML,/Tipo · Telecomando/);
 assert.doesNotMatch(p.el('radio').innerHTML,/rf-draft|rfContact/);
+p.rfGroup=3;p.drawRadio();
+assert.match(p.el('radio').innerHTML,/Categoria 3 · Tipo 1/);
+assert.match(p.el('radio').innerHTML,/Tag RFID/);
+assert.doesNotMatch(p.el('radio').innerHTML,/rf-draft|rfContact|rfIdentity/);
+p.guide=0;p.drawLearn();assert.match(p.el('learnControls').innerHTML,/Verifica sensore RF #0/);

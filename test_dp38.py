@@ -44,3 +44,12 @@ for cat in [-1,2,True,255]:
     except ValueError: continue
     raise AssertionError
 assert parse('AgECAQwA/////wIMAP//////')==packet
+assert query('count',0,3)=='AQM=' and query('list',0,3)=='AgM='
+assert query('detail',1,3)=='AwMB'
+tags={'items':{}}
+for status in (255,0,0,1):
+    pkt=parse(raw('020301010effff%02xffff'%status))
+    assert pkt['category']==3
+    merge(tags,pkt,'now','test')
+assert tags['items'][1]['changes']==[dict(time='now',key='status',before=0,after=1)]
+assert remotes['items'][1]['local']=={'label':'A'}

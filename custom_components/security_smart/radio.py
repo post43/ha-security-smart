@@ -6,7 +6,7 @@ from datetime import datetime,timezone
 import voluptuous as vol
 from homeassistant.components import websocket_api as ws
 from .commands import KEY
-from .dp38 import parse,query,merge,complete
+from .dp38 import parse,query,merge,complete,CATEGORIES
 from .discovery import zones
 
 RADIO="security_smart_radio"
@@ -15,7 +15,7 @@ async def setup_radio(hass,entry,cfg):
     from homeassistant.helpers.storage import Store
     store=Store(hass,1,"security_smart.radio."+entry.entry_id,private=True)
     data=await store.async_load() or {}
-    groups=[dict(items={},events=[]) for _ in range(2)]
+    groups=[dict(items={},events=[]) for _ in range(max(CATEGORIES)+1)]
     if data.get("panel")==cfg["panel"]:
         for group,saved in zip(groups,data["groups"]):
             group.update(saved)
@@ -51,8 +51,9 @@ def inventory(hass):
 
 
 @ws.websocket_command({vol.Required("type"):"security_smart/radio_edit",
-    vol.Required("panel"):str,vol.Required("group"):vol.In([0,1]),
+    vol.Required("panel"):str,vol.Required("group"):vol.In(CATEGORIES),
     vol.Required("serial"):vol.All(int,vol.Range(min=0,max=255)),
+    vol.Optional("identity"):vol.In(["","remote","rfid"]),
     vol.Required("label"):vol.All(str,vol.Length(max=60)),
     vol.Required("area"):vol.All(str,vol.Length(max=60)),vol.Required("contact"):str})
 @ws.require_admin
@@ -71,7 +72,11 @@ async def edit_radio(hass,connection,msg):
             or not contact.startswith("binary_sensor.") or state.attributes.get("device_class") not in
             ("door","window","opening","garage_door"))):
         return connection.send_error(msg["id"],"invalid","Contatto non valido")
+    identity=msg.get("identity",row.get("local",{}).get("identity",""))
+    if identity and msg["group"]!=1:
+        return connection.send_error(msg["id"],"invalid","Categoria non valida")
     row["local"]={k:msg[k].strip() for k in ("label","area","contact")}
+    row["local"]["identity"]=identity
     await root["store"].async_save(snapshot(root))
     connection.send_result(msg["id"],True)
 
@@ -92,7 +97,7 @@ def record(root,raw,origin):
 
 
 @ws.websocket_command({vol.Required("type"):"security_smart/radio",vol.Required("panel"):str,
-    vol.Optional("group",default=0):vol.In([0,1]),
+    vol.Optional("group",default=0):vol.In(CATEGORIES),
     vol.Required("op"):vol.In(["view","count","list","detail"]),
     vol.Optional("serial",default=0):vol.All(int,vol.Range(min=0,max=255))})
 @ws.require_admin

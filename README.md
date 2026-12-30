@@ -1,9 +1,11 @@
-# Security Smart G30 · 0.8.0
+# Security Smart G30 · 0.9.0
 
 Integrazione sperimentale con comandi facoltativi per Home Assistant. Decodifica i messaggi Tuya di una centrale TUGARD G30. Una zona memorizzata può appartenere a un allarme passato.
 
-## Radio G30 · 0.8.0
-Dopo il riavvio ricarica il browser. La card 0.8.0 mostra l’inventario in Zone RF. Nel pannello amministrativo apri Radio G30. La sola apertura mostra la cache, senza interrogare la centrale. Con la G30 disinserita puoi chiedere conteggio, elenco o dettaglio di un rilevatore o telecomando alla volta. Le richieste usano il collegamento Tuya già presente, richiedono la categoria mal e non sono inviate periodicamente. Leggi prima il conteggio e poi l’elenco. Ogni gruppo può contenere meno schede del totale. Usa il dettaglio per eventuali ID mancanti verificati. La disponibilità dipende dal modello e dall’SDK.
+## Radio G30 · 0.9.0
+Aggiorna anche la card. La categoria 3 è riservata ai tag RFID. Le schede in categoria 1 restano da verificare e possono essere classificate localmente. Il conteggio indica schede, anche preconfigurate. Usa Identifica sensore per confrontare le zone dopo due prove distinte. La guida non associa automaticamente i numeri RF.
+
+Dopo il riavvio ricarica il browser. La card 0.9.0 mostra l’inventario in Zone RF. Nel pannello amministrativo apri Radio G30. La sola apertura mostra la cache, senza interrogare la centrale. Con la G30 disinserita puoi chiedere conteggio, elenco o dettaglio di un rilevatore o telecomando alla volta. Le richieste usano il collegamento Tuya già presente, richiedono la categoria mal e non sono inviate periodicamente. Leggi prima il conteggio e poi l’elenco. Ogni gruppo può contenere meno schede del totale. Usa il dettaglio per eventuali ID mancanti verificati. La disponibilità dipende dal modello e dall’SDK.
 
 Il monitor osserva la cache locale ogni due secondi, senza invii alla centrale. Può perdere eventi brevi o identici. Durante le letture manuali registra le variazioni di sub_admin per 12 secondi dopo la richiesta. Una risposta identica al dato precedente è indistinguibile da un mancato aggiornamento. Le schede e le ultime 20 risposte per categoria restano salvate localmente tra i riavvii. Le schede includono anche letture passate e non provano che il sensore sia ancora associato. Verifica la corrispondenza fisica prima di importare. L’attributo zona è riportato come codice perché il profilo specifico della G30 differisce dalla tabella generica. La batteria è un indicatore, non una percentuale. Lo stato normale non prova la chiusura di una porta.
 
@@ -15,7 +17,7 @@ Specifiche Tuya [richieste](https://developer.tuya.com/en/docs/iot/alarm-hosts?i
 
 ## Apprendimento passivo 0.6.0
 
-Aggiorna solo l'integrazione, riavvia Home Assistant e ricarica Security Smart. La card 0.8.0 mostra l’inventario in Zone RF.
+Aggiorna solo l'integrazione, riavvia Home Assistant e ricarica Security Smart. La card 0.9.0 mostra l’inventario in Zone RF.
 
 1. Apri **Apprendimento** con la centrale disinserita. Controlla i contatti elencati e gli eventuali inserimenti programmati. La sessione non sospende la programmazione.
 2. Avvia l'ascolto per 10 minuti. Osserva un contatto alla volta durante il normale utilizzo, separando le prove di almeno 25 secondi. Non provocare allarmi. La sessione condivisa tra amministratori si interrompe se la centrale lascia lo stato disinserito.
@@ -51,7 +53,7 @@ Aggiornando da 0.2.0 riavvia e apri Configura. I comandi sono disabilitati inizi
 Per Totale, Parziale e Notte scegli i sensori binari da controllare prima di inserire. Tutti devono essere off. Liste vuote non impongono verifiche. La modalità Notte è mostrata solo se dichiarata. Questi controlli non modificano le zone fisiche, non generano allarmi successivi e non impediscono il disinserimento. Gli stati aggiornati dipendono dall'integrazione della centrale. Se manca conferma verifica il pannello fisico. Nessuna ripetizione automatica.
 
 ## Card Lovelace
-Il tastierino è incluso nel pannello. Per aggiungerlo alle plance installa anche [Security Smart Card](https://github.com/post43/security-smart-card). La versione 0.8.0 del componente usa la card 0.8.0. Dopo gli aggiornamenti chiudi le vecchie schede e ricarica il browser.
+Il tastierino è incluso nel pannello. Per aggiungerlo alle plance installa anche [Security Smart Card](https://github.com/post43/security-smart-card). La versione 0.9.0 del componente usa la card 0.9.0. Dopo gli aggiornamenti chiudi le vecchie schede e ricarica il browser.
 
 ## Aggiornamento dalla 0.1.x
 Per conservare la modalità YAML lascia il package e non aggiungere la configurazione grafica. Per passare al pannello grafico salva il package, rimuovi soltanto il blocco sensor relativo alla piattaforma security_smart, riavvia e reinserisci le zone nel modulo. Puoi mantenere l'automazione del registro. Il pannello non richiede la scheda Lovelace. La vista Video mostra lo stato delle entità senza avviare lo streaming. La restrizione amministrativa riguarda il pannello, non i permessi delle singole entità.
