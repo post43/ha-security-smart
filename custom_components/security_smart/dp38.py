@@ -44,3 +44,15 @@ def parse(raw):
     if op==3 and len(items)!=1 or op==2 and (len(items)>min(5,b[2]) or (b[2] and not items)):
         raise ValueError
     return dict(op="list" if op==2 else "detail",count=b[2] if op==2 else None,items=items)
+
+
+def merge(book, packet, stamp, origin):
+    # G30 returns a group length, not an inventory total, in opcode 2.
+    if packet["op"]=="count":
+        book["count"]=packet["count"]
+    for row in packet["items"]:
+        book["items"][row["serial"]]=dict(row,time=stamp,source=origin)
+
+
+def complete(op,seen,total):
+    return op!="list" or (total is not None and len(seen)==total)

@@ -1,3 +1,6 @@
+## 0.7.1
+Il conteggio totale proviene solo dalla risposta di conteggio. La lettura non termina al primo gruppo quando sono attese più schede. Ordinamento numerico.
+
 ## 0.7.0
 Nuova scheda Radio G30 con letture DP 38, memoria delle risposte e importazione tramite bozza locale. Card 0.5.0 invariata.
 

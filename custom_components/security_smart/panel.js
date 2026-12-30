@@ -169,8 +169,8 @@ class SecuritySmart extends HTMLElement{
   const display=(v,map)=>v===255?'Non riportato':(map[v]||'Codice '+v);
   const title={count:'Conteggio',list:'Elenco',detail:'Dettaglio'};
   box.innerHTML=`<div class="box"><div class="line"><b>G30 · Rilevatori radio</b><button data-act="rf-view">Aggiorna cache</button></div>
-  <p class="muted">Solo interrogazioni di lettura alla centrale disinserita. I valori sono istantanee. Numero periferica e zona di allarme possono differire.</p>
-  <h2>${m?.count??'—'} rilevatori dichiarati · ${m?.items.length??0} schede lette</h2>
+  <p class="muted">Solo interrogazioni di lettura alla centrale disinserita. Leggi prima il conteggio, poi l’elenco. Una scheda può essere preconfigurata. Numero periferica e zona di allarme possono differire.</p>
+  <h2>${m?.count??'—'} schede dichiarate · ${m?.items.length??0} schede lette</h2>
   <div class="line"><button data-act="rf-count" ${disabled}>Leggi conteggio</button><button class="save" data-act="rf-list" ${disabled}>Leggi elenco</button></div>
   <div class="line"><input type="number" id="rfNum" aria-label="Numero periferica" min="1" max="255" step="1" placeholder="Numero periferica" style="width:185px"><button data-act="rf-detail" ${disabled}>Leggi dettaglio</button></div>
   <p class="warm" role="status">${esc(this.radioText)} ${m&&!m.supported?'Verifica disponibilità del DP 38 e del gestore Tuya.':''}</p></div>

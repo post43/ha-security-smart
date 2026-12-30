@@ -34,6 +34,6 @@ assert.match(p.learnHTML,/data-act="draft"/);
 assert.doesNotMatch(p.learnHTML,/<img/);
 p.inventory={supported:true,count:2,items:[{serial:1,name:'<img>',kind:1,status:0,battery:255,attribute:0,link:255,time:new Date().toISOString()}],events:[]};
 p.drawRadio();
-assert.match(p.el('radio').innerHTML,/2 rilevatori dichiarati/);
+assert.match(p.el('radio').innerHTML,/2 schede dichiarate/);
 assert.match(p.el('radio').innerHTML,/Contatto porta/);
 assert.doesNotMatch(p.el('radio').innerHTML,/<img>/);

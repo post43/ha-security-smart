@@ -6,7 +6,7 @@ from datetime import datetime,timezone
 import voluptuous as vol
 from homeassistant.components import websocket_api as ws
 from .commands import KEY
-from .dp38 import parse,query
+from .dp38 import parse,query,merge,complete
 from .discovery import zones
 
 RADIO="security_smart_radio"
@@ -17,10 +17,7 @@ def record(book,raw,origin):
     except ValueError:
         return None
     stamp=datetime.now(timezone.utc).isoformat()
-    if packet["count"] is not None:
-        book["count"]=packet["count"]
-    for row in packet["items"]:
-        book["items"][row["serial"]]=dict(row,time=stamp,source=origin)
+    merge(book,packet,stamp,origin)
     book["events"].insert(0,dict(time=stamp,op=packet["op"],source=origin,
         count=packet["count"],ids=[x["serial"] for x in packet["items"]]))
     del book["events"][20:]
@@ -56,7 +53,7 @@ async def radio(hass,connection,msg):
         book["last"]=raw
     def result(outcome):
         connection.send_result(msg["id"],dict(outcome=outcome,count=book.get("count"),
-            items=list(book["items"].values()),events=book["events"],supported=supported,
+            items=[book["items"][k] for k in sorted(book["items"])],events=book["events"],supported=supported,
             present="sub_admin" in status,known=zones(cfg.get("zone_names",""))))
     op=msg["op"]
     if op=="view":
@@ -89,7 +86,7 @@ async def radio(hass,connection,msg):
         invalid=False
         seen=set()
         while monotonic()<end:
-            await asyncio.sleep(.2)
+            await asyncio.sleep(.05)
             if task.done():
                 if task.cancelled() or task.exception() is not None or task.result() is False:
                     return result("rejected")
@@ -105,7 +102,7 @@ async def radio(hass,connection,msg):
                 elif packet["op"]==op and (op!="detail" or packet["items"][0]["serial"]==msg["serial"]):
                     seen.update(item["serial"] for item in packet["items"])
                     matched=True
-            if matched and (op!="list" or len(seen)>=book.get("count",0)):
+            if matched and complete(op,seen,book.get("count")):
                 return result("received")
         return result("partial" if matched else "unknown" if invalid else "unchanged")
     finally:
