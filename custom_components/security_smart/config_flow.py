@@ -9,6 +9,7 @@ from .discovery import candidates, zones
 async def form(flow, step, old, submitted):
     from .guard import valid, create
     errors = {}
+    previous=old
     saved = old.get("pin_hash")
     if submitted is not None:
         submitted = dict(submitted)
@@ -26,6 +27,16 @@ async def form(flow, step, old, submitted):
             errors["base"] = "invalid_zones"
         else:
             data = {"devices": [], **submitted}
+            if previous.get("plan") and previous.get("panel")==data["panel"]:
+                from uuid import uuid4
+                data["revision"]=uuid4().hex
+                data["plan"]=previous["plan"]
+                from .discovery import zones as parse_zones
+                names=parse_zones(data.get("zone_names",""))
+                if any(link["zone"] not in names or any(k and k not in data["devices"] for k in [*link["sensors"],link["camera"]]) for link in previous["plan"]["links"]):
+                    return flow.async_abort(reason="linked")
+                if not data.get("commands"):
+                    data["plan"]={**previous["plan"],"profiles":[{**p,"enabled":False} for p in previous["plan"]["profiles"]]}
             if saved:
                 data["pin_hash"]=saved
             title = "Security Smart G30" if step == "user" else ""

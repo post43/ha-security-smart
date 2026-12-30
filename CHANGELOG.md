@@ -1,3 +1,6 @@
+## 0.5.0
+Associazioni locali, profili manuali, pianificazione settimanale di inserimento, diretta su richiesta e notifiche Companion facoltative.
+
 ## 0.4.0
 Nuovo pannello, editor zone RF, registro locale, diagnostica video e antincendio. Aggiornare anche la card e ricaricare il browser.
 

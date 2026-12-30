@@ -1,6 +1,18 @@
-# Security Smart G30 · 0.4.0
+# Security Smart G30 · 0.5.0
 
 Integrazione sperimentale con comandi facoltativi per Home Assistant. Decodifica i messaggi Tuya di una centrale TUGARD G30. Una zona memorizzata può appartenere a un allarme passato.
+
+## Novità 0.5.0
+
+Aggiorna anche Security Smart Card, riavvia Home Assistant e ricarica la pagina. La migrazione conserva le opzioni precedenti. Nessuna pianificazione, fotocamera o notifica viene attivata durante l’aggiornamento.
+
+1. In **Zone** assegna i nomi alle zone RF e salva.
+2. In **Profili** associa sensori binari e una telecamera alle zone. Usa solo dispositivi già selezionati nella configurazione. Prima di rimuovere una zona o un dispositivo sciogli i collegamenti.
+3. Crea un profilo con nome univoco e modalità supportata. Le zone selezionate aggiungono verifiche ai controlli standard. I sensori devono essere off. La selezione non cambia la programmazione radio e non esclude sensori dalla G30. Una zona solo radio non fornisce un controllo di apertura. I pulsanti standard restano disponibili con le sole verifiche standard.
+4. Per gli inserimenti automatici abilita i comandi e imposta il PIN nelle opzioni. Scegli giorni e ora locale per profilo, attiva la casella e salva. Il consenso viene dato in fase di configurazione. All’orario stabilito il server richiede l’inserimento senza un nuovo PIN solo se la centrale è disinserita e pronta. Nessun recupero di orari persi o disinserimento automatico. Gli esiti delle richieste sono nel Registro. Verifica sempre lo stato effettivo. Disattivare i comandi sospende le pianificazioni e richiede di riabilitarle.
+5. Le notifiche sono facoltative. Scegli un servizio mobile_app e salva per gli avvisi di allarme e rilevazione di fumo, CO, gas o calore da sensori selezionati. Per le immagini abilita esplicitamente la seconda opzione. Dopo l’avviso testuale si attende 26 secondi. Solo in caso di allarme persistente e singola zona candidata viene richiesta una foto alla camera associata. L’immagine mostra il momento successivo all’allarme. Nessun allegato per gli eventi antincendio. Sono necessari camera.snapshot, cartella media locale scrivibile e raggiungibilità di Home Assistant dall’app.
+6. Gli scatti sono file JPEG nella cartella media locale autenticata, visibili anche a utenti con accesso ai media. Pulizia ogni ora dei file del componente più vecchi di 24 ore mentre è caricato. Se rimuovi il componente controlla i file rimasti. Le copie su telefono e backup sono indipendenti. Evita inquadrature di persone o aree sensibili.
+7. In **Video** scegli Diretta su una telecamera selezionata e disponibile. La riproduzione usa picture-entity di Home Assistant. Con alcuni dispositivi è disponibile solo una foto. Chiudi la diretta o cambia sezione per rimuovere il lettore.
 
 ## Installazione con HACS
 1. In HACS apri il menu ⋮ e scegli Repository personalizzati.
@@ -16,7 +28,7 @@ Aggiornando da 0.2.0 riavvia e apri Configura. I comandi sono disabilitati inizi
 Per Totale, Parziale e Notte scegli i sensori binari da controllare prima di inserire. Tutti devono essere off. Liste vuote non impongono verifiche. La modalità Notte è mostrata solo se dichiarata. Questi controlli non modificano le zone fisiche, non generano allarmi successivi e non impediscono il disinserimento. Gli stati aggiornati dipendono dall'integrazione della centrale. Se manca conferma verifica il pannello fisico. Nessuna ripetizione automatica.
 
 ## Card Lovelace
-Il tastierino è incluso nel pannello. Per aggiungerlo alle plance installa anche [Security Smart Card](https://github.com/post43/security-smart-card). La versione 0.4.0 del componente usa la card 0.4.0. Dopo gli aggiornamenti chiudi le vecchie schede e ricarica il browser.
+Il tastierino è incluso nel pannello. Per aggiungerlo alle plance installa anche [Security Smart Card](https://github.com/post43/security-smart-card). La versione 0.5.0 del componente usa la card 0.5.0. Dopo gli aggiornamenti chiudi le vecchie schede e ricarica il browser.
 
 ## Aggiornamento dalla 0.1.x
 Per conservare la modalità YAML lascia il package e non aggiungere la configurazione grafica. Per passare al pannello grafico salva il package, rimuovi soltanto il blocco sensor relativo alla piattaforma security_smart, riavvia e reinserisci le zone nel modulo. Puoi mantenere l'automazione del registro. Il pannello non richiede la scheda Lovelace. La vista Video mostra lo stato delle entità senza avviare lo streaming. La restrizione amministrativa riguarda il pannello, non i permessi delle singole entità.
@@ -43,9 +55,9 @@ Test aggiuntivi con `python3 test_discovery.py` e `node test_panel.cjs`.
 
 Controlli sui profili e sul PIN con `python3 test_guard.py`.
 
-## Pannello 0.4.0
+## Pannello 0.5.0
 - **Impianto** riepiloga le entità selezionate. I sensori attivi includono anche aperture e movimenti ordinari.
 - **Zone** consente di salvare etichette locali di massimo 60 caratteri. Salva solo numeri verificati sulla centrale. Il salvataggio sostituisce la mappa dei nomi e rifiuta modifiche concorrenti. Per aggiornare una card Lovelace già aperta premi Aggiorna.
 - **Registro** conserva localmente fino a 200 transizioni della centrale, variazioni di zona DP 26 e rilevazioni dei sensori antincendio selezionati. Si aggiorna ogni 15 secondi e parte dall'installazione della versione. Nessuna importazione dallo storico precedente. Se cambia il messaggio durante i primi 25 secondi di un allarme, la zona è proposta per vicinanza temporale. Più segnalazioni rendono ambigua l'attribuzione. Il registro è separato da Recorder e viene eliminato rimuovendo l'integrazione.
-- **Video** e **Antincendio** mostrano anche le entità diagnostiche compatibili dello stesso dispositivo. Non aprono flussi, non silenziano e non provano sirene. I dati dipendono dalle integrazioni originali. Se un sensore non viene identificato controlla la classe dispositivo e la selezione in Configura.
+- **Video** e **Antincendio** mostrano anche le entità diagnostiche compatibili dello stesso dispositivo. Le dirette si aprono solo su richiesta. Nessun comando di silenziamento o prova sirene. I dati dipendono dalle integrazioni originali. Se un sensore non viene identificato controlla la classe dispositivo e la selezione in Configura.
 - Per le prove locali usa anche `python3 test_journal.py`.

@@ -51,6 +51,9 @@
     "error": {
       "invalid_zones": "Usa 01=Ingresso senza ripetere il numero.",
       "pin": "Inserisci due PIN identici di 6–12 cifre per attivare i comandi."
+    },
+    "abort": {
+      "linked": "Rimuovi prima i collegamenti in Profili."
     }
   }
 }

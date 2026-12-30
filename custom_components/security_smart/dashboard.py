@@ -22,6 +22,9 @@ async def start(hass, entry, cfg):
     def save():
         store.async_delay_save(lambda: {"panel":panel,"rows":log.rows}, 1)
 
+    from .automation import install
+    notify=install(hass,entry,log,save)
+
     @callback
     def changed(event):
         old, new = event.data.get("old_state"), event.data.get("new_state")
@@ -29,8 +32,12 @@ async def start(hass, entry, cfg):
         if event.data["entity_id"] == panel:
             if log.transition(before,after,monotonic()):
                 save()
+                if after=="triggered" and KEY in hass.data:
+                    hass.async_create_task(notify(hass.data[KEY],log.rows[0]))
         elif before not in BAD and after in {"on","off"} and before!=after and new.attributes.get("device_class") in ("smoke","carbon_monoxide","gas","heat"):
             log.append("fire",after,entity=new.entity_id)
+            if after=="on" and KEY in hass.data:
+                hass.async_create_task(notify(hass.data[KEY],None,new))
             save()
 
     @callback
@@ -78,8 +85,10 @@ async def dashboard(hass,connection,msg):
     cfg=hass.data.get(KEY)
     if not cfg or DASH not in hass.data:
         return connection.send_error(msg["id"],"inactive","Integrazione non disponibile")
+    from .profiles import plan
+    from .automation import targets
     _, log,_=hass.data[DASH]
-    connection.send_result(msg["id"],dict(rows=log.rows,groups=groups(hass,cfg["devices"]),
+    connection.send_result(msg["id"],dict(rows=log.rows,plan=plan(cfg),revision=cfg.get("revision",""),targets=targets(hass),groups=groups(hass,cfg["devices"]),
         zone_names=cfg.get("zone_names",""),panel=cfg["panel"]))
 
 
@@ -100,6 +109,9 @@ async def save_zones(hass,connection,msg):
         return connection.send_error(msg["id"],"invalid","Controlla numeri e nomi")
     entry,_,_=hass.data[DASH]
     text="\n".join(f"{k}={v}" for k,v in sorted(values.items()))
+    from .profiles import plan
+    if any(link["zone"] not in values for link in plan(cfg)["links"]):
+        return connection.send_error(msg["id"],"linked","Rimuovi prima le associazioni")
     if text!=cfg.get("zone_names",""):
         hass.config_entries.async_update_entry(entry,options={**cfg,"zone_names":text})
         hass.data[KEY]=entry.options

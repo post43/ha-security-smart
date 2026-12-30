@@ -51,6 +51,9 @@
     "error": {
       "invalid_zones": "Use 01=Entrance with unique numbers.",
       "pin": "Enter matching 6–12 digit PINs to enable controls."
+    },
+    "abort": {
+      "linked": "Remove the links in Profiles first."
     }
   }
 }

@@ -4,6 +4,7 @@ from collections import deque
 from time import monotonic
 import voluptuous as vol
 from homeassistant.components import websocket_api as ws
+from .profiles import plan,checks as required
 from .guard import MODES, check, verify
 
 KEY = "security_smart_active"
@@ -21,6 +22,8 @@ async def info(hass, connection, msg):
     connection.send_result(msg["id"], {
         "panel": cfg["panel"], "devices":cfg["devices"],
         "zones":zones(cfg.get("zone_names","")),
+        "revision":cfg.get("revision",""),
+        "profiles":[dict(p,checks=required(cfg,p["mode"],p)) for p in plan(cfg)["profiles"]],
         "checks":{m:cfg.get("check_"+m,[]) for m in MODES if m!="disarm"},
         "enabled":bool(cfg.get("commands") and cfg.get("pin_hash")),
     })
@@ -30,7 +33,7 @@ async def info(hass, connection, msg):
     vol.Required("type"):"security_smart/command",
     vol.Required("panel"):str, vol.Required("mode"):vol.In(list(MODES)),
     vol.Required("pin"):vol.All(str,vol.Length(max=12)),
-    vol.Required("expected"):str,
+    vol.Required("expected"):str,vol.Optional("profile"):str,vol.Optional("revision"):str,
 })
 @ws.require_admin
 @ws.async_response
@@ -62,7 +65,12 @@ async def command(hass, connection, msg):
         mode = msg["mode"]
         if panel.attributes.get("code_format") or (mode!="disarm" and panel.attributes.get("code_arm_required")):
             return fail("native_code")
-        checks = [hass.states.get(e) for e in cfg.get("check_"+mode,[])]
+        profile=None
+        if "profile" in msg:
+            profile=next((p for p in plan(cfg)["profiles"] if p["name"]==msg["profile"]),None)
+            if not profile or profile["mode"]!=mode or msg.get("revision")!=cfg.get("revision"):
+                return fail("state")
+        checks = [hass.states.get(e) for e in required(cfg,mode,profile)]
         reason = check(mode,panel.state,panel.attributes.get("supported_features",0),
                        [s.state if s else None for s in checks])
         if reason:

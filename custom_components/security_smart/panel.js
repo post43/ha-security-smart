@@ -1,4 +1,4 @@
-/* Security Smart Card 0.4.0 */
+/* Security Smart Card 0.5.0 */
 {
 const names={away:'Totale',home:'Parziale',night:'Notte',disarm:'Disinserisci'};
 const states={armed_away:'Totale',armed_home:'Parziale',armed_night:'Notte',pending:'In attesa',arming:'Inserimento',disarming:'Disinserimento',disarmed:'Disinserito',triggered:'Allarme in corso',unavailable:'Non disponibile',unknown:'Sconosciuto'};
@@ -28,7 +28,7 @@ class SmartCard extends HTMLElement {
       const data=await this.h.callWS({type:'security_smart/info'});
       if(ticket!==this.ticket)return;
       this.info=data;this.note='';
-    }catch{if(ticket!==this.ticket)return;this.info=null;this.note='Configura Security Smart 0.4.0 in Home Assistant'}
+    }catch{if(ticket!==this.ticket)return;this.info=null;this.note='Configura Security Smart 0.5.0 in Home Assistant'}
     this.render();
   }
   cancel(){clearTimeout(this.timer);this.mode=null;this.note='';this.render()}
@@ -37,6 +37,8 @@ class SmartCard extends HTMLElement {
     if(k==='refresh'){this.cancel();this.load();return}
     if(k==='cancel'){this.cancel();return}
     if(k==='zones'){this.open=!this.open;this.render();return}
+    this.profileChoice = k.startsWith('profile:')?this.info?.profiles?.[Number(k.slice(8))]:this.mode?this.profileChoice:null;
+    if(k.startsWith('profile:')&&this.profileChoice)k=this.profileChoice.mode;
     if(Object.hasOwn(names,k)){
       if(this.opts.read_only||!this.info?.enabled)return;
       this.note='';this.mode=k;this.expected=this.h.states[this.info.panel]?.state;
@@ -54,6 +56,7 @@ class SmartCard extends HTMLElement {
     clearTimeout(this.wait);this.pending=null;
     const mode=this.mode, panel=this.info.panel, expected=this.expected;
     const request={type:'security_smart/command',mode,panel,expected,pin:input.value};
+    if(this.profileChoice){request.profile=this.profileChoice.name;request.revision=this.info.revision}
     input.value='';this.mode=null;clearTimeout(this.timer);this.sending=true;this.note='Invio…';this.render();
     try{
       await this.h.callWS(request);
@@ -79,6 +82,11 @@ class SmartCard extends HTMLElement {
     const controls=cfg?.enabled&&this.opts.read_only!==true;
     const compact=this.opts.compact===true;
     const fire=cfg?.devices.filter(id=>['smoke','carbon_monoxide','gas','heat'].includes(all[id]?.attributes.device_class)&&all[id]?.state==='on')||[];
+    const extras=(cfg?.profiles||[]).map((p,i)=>{
+      if(!modes.includes(p.mode))return '';
+      const closed=p.checks.every(id=>all[id]?.state==='off');
+      return btn('profile:'+i,p.name+' · '+names[p.mode]+(p.enabled?' · '+p.time:'')+(closed?'':' · verifica sensori'),!!(this.sending||this.pending||!closed));
+    }).join('');
     const html=`<style>
     :host{display:block;color:var(--primary-text-color,#17314a);font:14px system-ui}
     ha-card{display:block;padding:16px;border-radius:18px;background:var(--card-background-color,#fff)}
@@ -87,7 +95,7 @@ class SmartCard extends HTMLElement {
     .danger{background:#942137;border-color:#ffc1bf}.fault{background:#5b4520;border-color:#fac667}
     b{font-size:16px}strong{font-size:25px;display:block;margin:4px 0}small{opacity:.86}
     button,input{font:inherit;color:inherit;border:1px solid var(--divider-color,#d2dde4);border-radius:12px;background:transparent;padding:10px;min-height:44px;cursor:pointer}
-    button:disabled{opacity:.45}button[data-k=send]{background:#086058;color:white}
+    button[data-k^="profile:"]{border:1px solid #4fe4cd70;background:#4fe4cd12}button:disabled{opacity:.45}button[data-k=send]{background:#086058;color:white}
     .keys{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:290px;margin:12px auto}
     .keys button{font-size:18px}input{width:100%;box-sizing:border-box;text-align:center;letter-spacing:5px;margin-top:8px}
     p{overflow-wrap:anywhere;line-height:1.45}button:active{background:#90cfc655}footer{margin-top:14px}
@@ -102,8 +110,9 @@ class SmartCard extends HTMLElement {
     </style><ha-card class="${compact?'compact':''}"><div class="row"><b>${safe(this.opts.title||'Security Smart')}</b>${!this.mode?btn('refresh','Aggiorna',this.sending):''}</div>
     ${cfg?`<div class="hero ${state==='triggered'?'danger':['unknown','unavailable'].includes(state)?'fault':''}"><small>${safe(panel?.attributes.friendly_name||cfg.panel)}</small><strong>${safe(states[state]||state)}</strong><small>${cfg.devices.length} periferiche · ${cfg.devices.filter(id=>!all[id]||['unknown','unavailable'].includes(all[id].state)).length} senza dati</small></div>
     ${fire.length?'<p class="fire" role="alert">Rilevazione attiva · '+fire.map(id=>safe(all[id].attributes.friendly_name||id)).join(', ')+'</p>':''}
-    ${this.mode?`<b>Conferma · ${names[this.mode]}</b><input type="password" aria-label="PIN Security Smart" inputmode="numeric" required pattern="[0-9]{6,12}" maxlength="12" autocomplete="off" placeholder="PIN"><div class="keys">${[1,2,3,4,5,6,7,8,9].map(n=>btn(n,n)).join('')}${btn('back','⌫')}${btn(0,0)}${btn('cancel','Esci')}</div><div class="row">${btn('cancel','Annulla')}${btn('send','Conferma')}</div>`:
+    ${this.mode?`<b>Conferma · ${safe(this.profileChoice?.name||names[this.mode])}</b><input type="password" aria-label="PIN Security Smart" inputmode="numeric" required pattern="[0-9]{6,12}" maxlength="12" autocomplete="off" placeholder="PIN"><div class="keys">${[1,2,3,4,5,6,7,8,9].map(n=>btn(n,n)).join('')}${btn('back','⌫')}${btn(0,0)}${btn('cancel','Esci')}</div><div class="row">${btn('cancel','Annulla')}${btn('send','Conferma')}</div>`:
     controls?`<div class="row">${modes.map(m=>btn(m,names[m],!!(this.sending||(this.pending&&m!=='disarm')||blocked(m).length))).join('')}</div>${modes.map(m=>blocked(m).length?`<p>${names[m]} · controlla ${blocked(m).map(id=>safe(all[id]?.attributes.friendly_name||id)).join(', ')}</p>`:'').join('')}`:'<small>Sola lettura</small>'}
+    ${controls&&!this.mode&&extras&&this.opts.show_profiles!==false?`<div class="row" style="margin-top:10px">${extras}</div>`:''}
     ${!this.mode&&this.opts.show_zones!==false?`<footer class="row"><small>Memoria RF · ${zone?'zona '+safe(zone):'nessuna zona'}</small>${btn('zones',this.open?'Chiudi zone':'Zone RF')}</footer>
     ${this.open?Object.entries(cfg.zones).map(([z,n])=>`<p>${safe(z)} · ${safe(n)}</p>`).join('')||'<p>Nessuna zona configurata</p>':''}`:''}`:''}
     <p role="status">${safe(this.note)}</p></ha-card>`;
@@ -114,6 +123,7 @@ if(!customElements.get('security-smart-card'))customElements.define('security-sm
 window.customCards=window.customCards||[];
 if(!window.customCards.some(c=>c.type==='security-smart-card'))window.customCards.push({type:'security-smart-card',name:'Security Smart',description:'Centrale G30, profili e zone RF'});
 }
+
 {
 const esc=v=>String(v??'').replace(/[<>&"']/g,t=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[t]));
 const labels={armed_away:'Totale',armed_home:'Parziale',armed_night:'Notte',disarmed:'Disinserito',arming:'Inserimento',pending:'In attesa',triggered:'Allarme in corso',unavailable:'Non disponibile',unknown:'Sconosciuto',idle:'In attesa',on:'Attivo',off:'Inattivo'};
@@ -134,14 +144,86 @@ strong{color:var(--mint)}small,.muted,time{color:var(--muted);font-size:13px}sma
 nav{margin:14px 0}nav button{flex:1 0 auto}p{margin:7px 0 14px}.line{padding:10px 0;border-bottom:1px solid var(--line)}
 .line span{flex:1 1 140px}.line:last-child{border:0}.fields{display:grid;gap:9px;grid-template-columns:85px 1fr auto;margin-bottom:8px}
 input{width:100%;min-width:0;background:#091828}#notice{color:var(--amber)}#notice:empty{display:none}
+.pick,summary{display:flex;align-items:center;gap:8px;cursor:pointer;padding:9px 0}.pick input,.days input{width:18px;min-height:18px;accent-color:var(--mint)}select{max-width:100%}.days{display:flex;gap:4px;flex-wrap:wrap;margin:10px 0}.days label{position:relative;cursor:pointer}.days input{position:absolute;opacity:0}.days span{display:block;padding:7px;border-radius:8px;background:#0a1320}.days input:checked+span{background:var(--mint);color:#082434}.days input:focus-visible+span{outline:2px solid white}.profile input[type=time]{width:auto;color-scheme:dark}#live{max-width:720px;margin:auto}#plan .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))}summary{color:var(--sky)}
 @media(max-width:740px){.hero{grid-template-columns:1fr}.metrics{gap:5px}.metrics button{padding:8px;font-size:12px}nav button{padding:8px 11px}header b{font-size:15px}.fields{grid-template-columns:66px 1fr auto}}
 `;
 class SecuritySmart extends HTMLElement{
+ options(items,current){
+  return items.map(([id,label])=>`<option value="${esc(id)}" ${id===current?'selected':''}>${esc(label)}</option>`).join('')
+ }
+ choose(ids,selected,label){
+  return `<details><summary>${label} · ${selected.length}</summary>${ids.map(([id,title])=>`<label class="pick"><input type="checkbox" value="${esc(id)}" ${selected.includes(id)?'checked':''}>${esc(title)}</label>`).join('')}</details>`
+ }
+ profile(p={name:'',mode:'away',days:[],time:'20:00',enabled:false,zones:[]}){
+  const flags=this.h.states[this.cfg.panel]?.attributes.supported_features||0;
+  const modes=[['away','Totale',2],['home','Parziale',1],['night','Notte',4]].filter(x=>flags&x[2]||x[0]===p.mode);
+  this.el('profiles').insertAdjacentHTML('beforeend',`<article class="profile">
+  <div class="line"><input class="name" aria-label="Nome profilo" maxlength="40" placeholder="Nome profilo" value="${esc(p.name)}"><select aria-label="Modalità" class="mode">${this.options(modes,p.mode)}</select><button data-act="drop">Elimina</button></div>
+  ${this.choose(this.zoneList,p.zones,'Zone da verificare')}
+  <div class="days">${['Lu','Ma','Me','Gi','Ve','Sa','Do'].map((day,i)=>`<label><input type="checkbox" value="${i}" ${p.days.includes(i)?'checked':''}><span>${day}</span></label>`).join('')}</div>
+  <div class="line"><input type="time" aria-label="Orario di inserimento" value="${esc(p.time)}"><label class="pick"><input type="checkbox" class="enabled" ${p.enabled?'checked':''}>Inserimento automatico</label></div></article>`)
+ }
+ planEditor(){
+  const target=this.el('plan');
+  target.hidden=this.tab!=='Profili';
+  if(target.hidden||this.planning||!this.data.plan)return;
+  this.planning=true;
+  const {plan,revision,targets,zone_names}=this.data;
+  this.planRevision=revision;
+  const choices=domain=>this.cfg.devices.filter(id=>id.startsWith(domain+'.')).map(id=>[id,this.h.states[id]?.attributes.friendly_name||id]);
+  const cameras=[['','Nessuna telecamera'],...choices('camera')];
+  this.zoneList=zone_names.split('\n').filter(l=>l.trim()).map(l=>{const [key,...v]=l.split('=');const n=String(Number(key)).padStart(2,'0');return [n,n+' · '+v.join('=')]});
+  const sensors=choices('binary_sensor');
+  target.innerHTML=`<h2>Associazioni locali</h2><p class="muted">I sensori selezionati devono risultare inattivi prima di inserire un profilo. La G30 conserva la sua programmazione radio.</p>
+  <div class="grid">${this.zoneList.map(([z,name])=>{
+    const link=plan.links.find(l=>l.zone===z)||{sensors:[],camera:''};
+    return `<article class="link" data-zone="${esc(z)}"><b>${esc(name)}</b>${this.choose(sensors,link.sensors,'Sensori')}<select aria-label="Telecamera zona ${esc(z)}">${this.options(cameras,link.camera)}</select></article>`
+  }).join('')||'Crea prima una zona nella scheda Zone.'}</div>
+  <div class="line"><h2>Settimana</h2><button data-act="plus">+ Profilo</button></div>
+  <p class="muted">Ora locale di Home Assistant. Con inserimento automatico attivo il profilo parte nei giorni scelti senza richiedere il PIN. Nessun disinserimento automatico.</p><div id="profiles" class="grid"></div>
+  <h2>Notifiche Companion</h2><div class="box"><select aria-label="Destinatario" id="target">${this.options([['','Notifiche disattivate'],...Array.from(new Set([...targets,plan.target].filter(Boolean))).map(t=>[t,t.slice(11)])],plan.target)}</select>
+  <label class="pick"><input type="checkbox" id="images" ${plan.images?'checked':''}>Allega foto della zona dopo 26 secondi se l’allarme persiste</label><small>La foto viene salvata nei media locali di Home Assistant per circa 24 ore. Verifica privacy, destinatario e accesso ai media prima di attivare.</small></div>
+  <div class="line"><button data-act="undoPlan">Ripristina</button><button class="save" data-act="savePlan">Salva profili e notifiche</button></div><p role="status"></p>`;
+  target.oninput=()=>{this.dirty=true};
+  target.onchange=e=>{this.dirty=true;const d=e.target.closest('details');if(d)d.querySelector('summary').textContent=d.querySelector('summary').textContent.split(' · ')[0]+' · '+d.querySelectorAll('input:checked').length};
+  for(const p of plan.profiles)this.profile(p)
+ }
+ async savePlan(){
+  const target=this.el('plan'),status=target.querySelector('[role=status]');
+  const picks=(el,s)=>Array.from(el.querySelectorAll(s+' input:checked'),i=>i.value);
+  const profiles=Array.from(target.querySelectorAll('.profile'),el=>({name:el.querySelector('.name').value.trim(),mode:el.querySelector('.mode').value,zones:picks(el,'details'),days:picks(el,'.days').map(Number),time:el.querySelector('[type=time]').value,enabled:el.querySelector('.enabled').checked}));
+  const links=Array.from(target.querySelectorAll('.link'),el=>({zone:el.dataset.zone,sensors:picks(el,'details'),camera:el.querySelector('select').value})).filter(l=>l.sensors.length||l.camera||profiles.some(p=>p.zones.includes(l.zone)));
+  const plan={links,profiles,target:this.el('target').value,images:this.el('images').checked};
+  if((plan.target||profiles.some(p=>p.enabled))&&!confirm('Confermi gli inserimenti e le notifiche selezionati? Controlla prima giorni, orari e destinatario.'))return;
+  const controls=target.querySelectorAll('input,button,select');
+  for(const c of controls)c.disabled=true;
+  try{
+   const r=await this.h.callWS({type:'security_smart/plan',panel:this.cfg.panel,revision:this.planRevision,plan});
+   this.request=null;this.data.plan=plan;this.data.revision=this.planRevision=r.revision;
+   this.dirty=false;status.textContent='Profili e notifiche salvati';this.card.load?.();
+  }catch(e){status.textContent=e.code==='conflict'?'Configurazione aggiornata altrove. Aggiorna e ripristina.':'Controlla nomi, modalità, giorni, orari duplicati, comandi abilitati e destinatario.'}
+  finally{for(const c of controls)c.disabled=false}
+ }
+ async live(id){
+  const box=this.el('live');
+  this.stream=id;
+  box.hidden=!id;box.replaceChildren();
+  if(!id)return;
+  if(!this.cfg.devices.includes(id)||!id.startsWith('camera.'))return;
+  box.innerHTML='<div class="line"><b>Diretta</b><button data-act="stop">Chiudi diretta</button></div>';
+  try{
+   const helpers=await window.loadCardHelpers();
+   if(this.stream!==id)return;
+   const player=helpers.createCardElement({type:'picture-entity',entity:id,camera_view:'live',show_state:true,show_name:true,tap_action:{action:'none'},hold_action:{action:'none'}});
+   player.hass=this.h;box.append(player);box.scrollIntoView({block:'nearest'});
+  }catch{box.insertAdjacentHTML('beforeend','<p>Diretta non disponibile. Controlla il supporto streaming.</p>')}
+ }
+
  constructor(){
   super();this.attachShadow({mode:'open'});
   this.shadowRoot.innerHTML=`<style>${css}</style><main><header><div class="line"><button data-act="menu" aria-label="Menu">☰</button><b>Security Smart</b></div><div><button data-act="refresh">Aggiorna</button> <a href="/config/integrations/integration/security_smart">Configura</a></div></header>
   <div class="hero"><security-smart-card></security-smart-card><div class="box" id="memory"></div></div>
-  <p id="notice" role="status"></p><div id="body"></div><div id="editor" hidden></div></main>`;
+  <p id="notice" role="status"></p><div id="live" class="box" hidden></div><div id="body"></div><div id="plan" hidden></div><div id="editor" hidden></div></main>`;
   this.el=id=>this.shadowRoot.querySelector('#'+id);
   this.card=this.shadowRoot.querySelector('security-smart-card');
   this.card.setConfig?.({title:'Centrale',show_zones:false});
@@ -149,16 +231,16 @@ class SecuritySmart extends HTMLElement{
   this.shadowRoot.addEventListener?.('click',e=>{const b=e.target.closest('button');if(b)this.action(b)});
  }
  set panel(p){this.cfg=p.config;this.paint()}
- set hass(h){const first=this.h?.connection!==h.connection;this.h=h;this.card.hass=h;this.paint();if(first&&h.user?.is_admin)this.load()}
+ set hass(h){const first=this.h?.connection!==h.connection;this.h=h;this.card.hass=h;if(this.stream&&this.el('live').lastElementChild)this.el('live').lastElementChild.hass=h;this.paint();if(first&&h.user?.is_admin)this.load()}
  connectedCallback(){this.timer=setInterval(()=>{if(!document.hidden)this.load()},15000);if(this.h)this.load()}
- disconnectedCallback(){clearInterval(this.timer);this.request=null}
+ disconnectedCallback(){if(this.stream)this.live(null);clearInterval(this.timer);this.request=null}
  async load(){
   if(!this.h?.user?.is_admin||this.request)return;
   const request=this.request={};
   try{
    const data=await this.h.callWS({type:'security_smart/dashboard'});
    if(this.request!==request)return;
-   if(this.data.zone_names!==data.zone_names&&!this.dirty)this.editing=false;this.data=data;this.error='';this.paint();
+   if(this.data.zone_names!==data.zone_names&&!this.dirty)this.editing=false;if(this.data.revision!==data.revision&&!this.dirty)this.planning=false;this.data=data;this.error='';this.paint();
   }catch{this.error='Dati aggiuntivi non disponibili. Verifica la versione del componente.';this.paint()}
   finally{if(this.request===request)this.request=null}
  }
@@ -166,8 +248,16 @@ class SecuritySmart extends HTMLElement{
   const {act,tab,filter}=b.dataset;
   if(act==='menu')return this.dispatchEvent(new CustomEvent('hass-toggle-menu',{bubbles:true,composed:true}));
   if(act==='refresh'){this.card.load?.();return this.load()}
+  if(act==='live')return this.live(b.dataset.id);
+  if(act==='stop')return this.live(null);
+  if(act==='plus'){this.profile();this.dirty=true;return}
+  if(act==='drop'){b.closest('.profile').remove();this.dirty=true;return}
+  if(act==='undoPlan'){this.dirty=false;this.planning=false;this.paint();return}
+  if(act==='savePlan')return this.savePlan();
   if(tab||filter){
-   if(this.dirty&&tab!=='Zone'&&!confirm('Abbandonare le modifiche alle zone?'))return;
+   if(tab===this.tab&&['Zone','Profili'].includes(tab))return;
+   if(this.stream&&tab!=='Video')this.live(null);
+   if(this.dirty&&!confirm('Abbandonare le modifiche?'))return;this.dirty=false;this.planning=false;
    if(tab!=='Zone'){this.dirty=false;this.editing=false}
    this.tab=tab||'Impianto';this.filter=filter||'Tutte';this.paint();
    if(this.tab==='Registro')this.load();return;
@@ -220,7 +310,7 @@ class SecuritySmart extends HTMLElement{
    return {id,name:s?.attributes.friendly_name||id,group,text,level,dc};
   };
   const data=devices.map(describe),lost=data.filter(d=>d.level==='warn'),active=data.filter(d=>d.level==='alert');
-  const tabs=['Impianto','Zone','Registro','Video','Antincendio'];
+  const tabs=['Impianto','Zone','Profili','Registro','Video','Antincendio'];
   const filters=['Tutte',...new Set(data.map(d=>d.group)),'Senza dati','Da verificare'];
   const rows=data.filter(d=>this.filter==='Tutte'||this.filter===d.group||(this.filter==='Senza dati'&&d.level==='warn')||(this.filter==='Da verificare'&&d.level));
   const tag=(k,t,selected)=>`<button data-${k}="${esc(t)}" aria-pressed="${selected===t}">${esc(t)}</button>`;
@@ -230,21 +320,22 @@ class SecuritySmart extends HTMLElement{
   if(this.tab==='Impianto')content=`<nav>${filters.map(f=>tag('filter',f,this.filter)).join('')}</nav><div class="grid">${rows.map(tile).join('')||'Nessuna periferica nella selezione.'}</div>`;
   if(this.tab==='Registro')content=`<h2>Ultimi 200 eventi locali</h2><p class="muted">Le zone proposte per orario sono ipotesi. La centrale può ripetere lo stesso messaggio senza aggiornare la memoria.</p><div class="box">${this.data.rows.map(r=>{
    const time=new Date(r.time).toLocaleString('it-IT');
-   const name=r.kind==='rf'?'Memoria RF aggiornata':r.kind==='fire'?describe(r.entity).name+' · '+(r.value==='on'?'Rilevazione':'Rientro'):'Centrale · '+(labels[r.value]||r.value);
+   const name=['schedule','push'].includes(r.kind)?r.value:r.kind==='rf'?'Memoria RF aggiornata':r.kind==='fire'?describe(r.entity).name+' · '+(r.value==='on'?'Rilevazione':'Rientro'):'Centrale · '+(labels[r.value]||r.value);
    const detail=r.ambiguous?'Segnalazioni multiple':r.zone?(r.kind==='rf'?'Zona ':'Possibile zona ')+r.zone+' '+(r.name||''):r.value==='triggered'?'Zona non identificata':'';
    return `<div class="line"><time>${esc(time)}</time><span>${esc(name)}</span><b>${esc(detail)}</b></div>`}).join('')||'Nessun evento registrato da questa versione.'}</div>`;
   if(this.tab==='Video'||this.tab==='Antincendio'){
    const video=this.tab==='Video',groups=this.data.groups.filter(g=>g.kind===(video?'video':'fire'));
    const known=new Set(groups.flatMap(g=>g.ids));
    for(const d of data)if(d.group===this.tab&&!known.has(d.id))groups.push({ids:[d.id]});
-   content=`<p class="muted">${video?'Stato delle entità associate. Nessun flusso viene aperto.':'Rilevatori e diagnostica. Uno stato assente richiede verifica sul dispositivo.'}</p><div class="grid">${groups.map(g=>{
+   content=`<p class="muted">${video?'Apri una diretta alla volta. Se il flusso non è supportato, Home Assistant può mostrare una foto.':'Rilevatori e diagnostica. Uno stato assente richiede verifica sul dispositivo.'}</p><div class="grid">${groups.map(g=>{
     const ds=g.ids.map(describe),lead=ds.find(d=>d.group===this.tab)||ds[0];
     if(!lead)return '';
     const live=ds.some(d=>d.id.startsWith('camera.')&&!missing(states[d.id]));
     const movement=ds.some(d=>d.dc==='motion'&&d.level==='warn'||d.id.endsWith('_movimento')&&d.level==='warn');
     const danger=ds.some(d=>fireClasses.includes(d.dc)&&d.level==='alert');
-    return `<article class="${danger?'alert':ds.some(d=>d.level==='warn')?'warn':''}"><b>${esc(lead.name)}</b>${live&&movement?'<p class="warm">Video disponibile · movimento senza dati</p>':''}${ds.map(line).join('')}</article>`}).join('')||'Nessun dispositivo associato.'}</div>`;
+    return `<article class="${danger?'alert':ds.some(d=>d.level==='warn')?'warn':''}"><b>${esc(lead.name)}</b>${live&&movement?'<p class="warm">Video disponibile · movimento senza dati</p>':''}${video?ds.filter(d=>d.id.startsWith('camera.')&&devices.includes(d.id)).map(d=>`<button data-act="live" data-id="${esc(d.id)}" ${d.level==='warn'?'disabled':''}>▶ Diretta · ${esc(d.name)}</button>`).join(''):''}${ds.map(line).join('')}</article>`}).join('')||'Nessun dispositivo associato.'}</div>`;
   }
+  this.planEditor();
   this.el('notice').textContent=this.error||'';
   const html=`<div class="metrics"><button data-filter="Tutte"><strong>${data.length}</strong>Periferiche</button><button data-filter="Senza dati"><strong class="warm">${lost.length}</strong>Senza dati</button><button data-filter="Da verificare"><strong>${active.length+lost.length}</strong>Da verificare</button></div>
   <nav>${tabs.map(t=>tag('tab',t,this.tab)).join('')}</nav>${content}`;
