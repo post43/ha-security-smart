@@ -1,6 +1,9 @@
-# Security Smart G30 · 0.11.0
+# Security Smart G30 · 0.12.0
 
 Integrazione sperimentale con comandi facoltativi per Home Assistant. Decodifica i messaggi Tuya di una centrale TUGARD G30. Una zona memorizzata può appartenere a un allarme passato.
+
+## Diagnostica da Core · 0.12.0
+In LAN G30 inserisci gli IPv4 privati di centrale e router. A centrale disinserita, Diagnostica da Core esegue due ping per indirizzo e apre una connessione TCP sulla porta 6668 della sola centrale. Mostra la sorgente scelta dal sistema prima di eventuale NAT. Un timeout non dimostra che la porta sia chiusa. Attendi tre secondi prima di Leggi stato LAN per verificare separatamente il protocollo. Nessuna modifica alle rotte.
 
 ## LAN G30 · 0.11.0
 Aggiorna l’integrazione da HACS e riavvia Home Assistant. La card resta alla 0.9.0. Nel pannello amministrativo LAN G30 indica solo l’IPv4 privato della centrale. Leggi stato LAN usa TinyTuya 1.22.1 con la chiave già presente nella sessione Tuya di Home Assistant. Richiede la centrale disinserita e disponibile in Tuya. Nessuna ricerca in rete, nessun invio periodico. In automatico prova 3.3, 3.4 e 3.5 e si ferma alla prima risposta con DP.

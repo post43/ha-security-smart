@@ -52,3 +52,6 @@ assert.match(p.el('lan').innerHTML,/Leggi stato LAN/);
 assert.doesNotMatch(p.el('lan').innerHTML,/type="password"/);
 const lanRows=p.lanRows([{dp:39,name:'<img>',result:'changed',value:'0',equal:false}]);
 assert.match(lanRows,/Variato/);assert.doesNotMatch(lanRows,/<img>/);
+assert.match(p.el('lan').innerHTML,/Diagnostica da Core/);
+const report=p.networkRows({tcp:'refused',checks:[{target:'<img>',source:'10.0.0.5',icmp:'silent'}]});
+assert.match(report,/Connessione rifiutata/);assert.doesNotMatch(report,/<img>/);

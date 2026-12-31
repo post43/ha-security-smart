@@ -26,3 +26,19 @@ assert {x["dp"]:x["result"] for x in rows if x["result"]!="absent"}=={26:"missin
 class Wrong(Fake):
     def status(self):return {"devId":"other","dps":{"39":1}}
 assert status(*args,"3.4",Wrong) is None
+from unittest.mock import patch
+from lan import network_check
+class ErrorResponse(Fake):
+    def status(self):return {"Err":"914","Payload":"private"}
+errors={}
+assert status(*args,"3.3",ErrorResponse,errors) is None and errors=={"3.3":"key_version"}
+for error,expected in [(TimeoutError(),"timeout"),(ConnectionRefusedError(),"refused"),(OSError(),"network"),(None,"open")]:
+    with patch("icmplib.ping") as ping,patch("socket.socket") as sock:
+        ping.return_value.is_alive=False
+        instance=sock.return_value.__enter__.return_value
+        instance.getsockname.return_value=("10.0.0.5",0)
+        instance.connect.side_effect=[None,None,error]
+        result=network_check("192.168.1.1","192.168.1.2")
+        assert result["tcp"]==expected and ping.call_count==2
+        assert result["checks"][1]["source"]=="10.0.0.5"
+        assert result["checks"][0]["icmp"]=="silent"

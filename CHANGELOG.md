@@ -1,3 +1,6 @@
+## 0.12.0
+Diagnostica ICMP e TCP da Core, sorgente locale e risultati distinti per protocollo Tuya. Card invariata.
+
 ## 0.11.0
 Diagnostica LAN manuale con TinyTuya, confronto DP e cache Tuya. Nessuna modifica alla card.
 

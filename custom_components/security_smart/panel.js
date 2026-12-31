@@ -168,6 +168,8 @@ class SecuritySmart extends HTMLElement{
   <div class="line"><label>IPv4 della centrale <input id="lanHost" autocomplete="off" maxlength="15" placeholder="Indirizzo privato"></label>
   <label>Protocollo <select id="lanVersion"><option value="auto">Automatico</option><option>3.3</option><option>3.4</option><option>3.5</option></select></label>
   <button class="save" data-act="lan-read">Leggi stato LAN</button></div>
+  <div class="line"><label>IPv4 del router <input id="lanRouter" autocomplete="off" maxlength="15" placeholder="Indirizzo privato"></label>
+  <button data-act="lan-test">Diagnostica da Core</button></div><div id="netReport"></div>
   <p role="status" id="lanNote"></p></article><div id="lanResult"></div>`;
  }
  async readLan(button){
@@ -175,16 +177,31 @@ class SecuritySmart extends HTMLElement{
   const note=this.el('lanNote'),result=this.el('lanResult');
   const address=this.el('lanHost').value.trim(),version=this.el('lanVersion').value;
   if(this.h.states[this.cfg.panel]?.state!=='disarmed'){note.textContent='Centrale non disinserita';return}
-  if(!confirm('Leggere lo stato della G30 a '+address+'? La modalità automatica prova fino a tre versioni del protocollo.'))return;
+  const test=button.dataset.act==='lan-test',router=this.el('lanRouter').value.trim();
+  if(test&&(!router||!address)){note.textContent='Inserisci entrambi gli indirizzi';return}
+  if(test?!confirm('Verificare da Core il ping di '+router+' e '+address+' e TCP 6668 sulla centrale?'):!confirm('Leggere lo stato della G30 a '+address+'? La modalità automatica prova fino a tre versioni del protocollo.'))return;
+  if(test)this.el('netReport').innerHTML='';
   this.lanBusy=true;button.disabled=true;note.textContent='Lettura in corso…';result.innerHTML='';
   try{
-   const data=await this.h.callWS({type:'security_smart/lan',panel:this.cfg.panel,address,version});
+   const data=await this.h.callWS({type:'security_smart/lan',panel:this.cfg.panel,address,version,...(test?{router}:{})});
+   if(test){
+    note.textContent='Diagnostica terminata · '+new Date().toLocaleTimeString('it-IT');
+    this.el('netReport').innerHTML=this.networkRows(data);return
+   }
+   if(data.errors){
+    const labels={network:'Connessione fallita',timeout:'Timeout',offline:'Non raggiungibile',key_version:'Verificare chiave o versione',protocol:'Risposta Tuya non interpretabile',invalid:'Nessun DP valido'};
+    note.textContent=Object.entries(data.errors).map(([v,e])=>v+' · '+labels[e]).join(' | ');return
+   }
    note.textContent=address+' · Protocollo '+data.version+' · '+data.count+' DP ricevuti · '+new Date(data.time).toLocaleString('it-IT');
    this.el('lanVersion').value=data.version;
    result.innerHTML=this.lanRows(data.rows);
   }catch(e){
    note.textContent=({state:'Serve la centrale disinserita',offline:'G30 non disponibile tramite Tuya',address:'Inserisci un indirizzo IPv4 privato',busy:'Attendi qualche secondo',key_missing:'Chiave locale non disponibile nel dispositivo Tuya',no_data:'Nessuna risposta DP valida. Verifica indirizzo, rete, chiave e protocollo.'})[e.code]||'Lettura non riuscita';
   }finally{this.lanBusy=false;button.disabled=false}
+ }
+ networkRows(data){
+  const labels={ok:'Risposta',silent:'Nessuna risposta',unavailable:'Ping non disponibile',open:'Connesso',timeout:'Timeout',refused:'Connessione rifiutata',network:'Errore di rete'};
+  return `<div class="box"><h2>Home Assistant Core</h2>${data.checks.map(r=>`<p>${esc(r.target)} · ICMP ${labels[r.icmp]} · Sorgente ${esc(r.source||'sconosciuta')}</p>`).join('')}<b>G30 TCP 6668 · ${labels[data.tcp]}</b><p>Un ping senza risposta può dipendere da un filtro. Il test TCP non invia comandi Tuya.</p></div>`
  }
  lanRows(rows){
   const labels={first:'Prima lettura',same:'Invariato',changed:'Variato',new:'Comparso',missing:'Scomparso',absent:'Assente'};
@@ -413,7 +430,7 @@ class SecuritySmart extends HTMLElement{
  }
  async action(b){
   const {act,tab,filter}=b.dataset;
-  if(act==='lan-read')return this.readLan(b);
+  if(act==='lan-read'||act==='lan-test')return this.readLan(b);
   if(act==='identify'){
    this.guide=Number(b.dataset.serial);
    return this.action({dataset:{tab:'Apprendimento'}})

@@ -32,13 +32,16 @@ def connect(uid,address,key,version):
                   connection_retry_limit=1,send_retry_limit=0,persist=False)
 
 
-def status(uid,address,key,version,factory=connect):
+def status(uid,address,key,version,factory=connect,errors=None):
     device=None
     try:
         if version not in VERSIONS or not uid or not isinstance(key,str) or len(key.encode())!=16:
             return None
         device=factory(uid,host(address),key,version)
         reply=device.status()
+        if errors is not None and isinstance(reply,dict) and reply.get("Err"):
+            errors[version]={"901":"network","902":"timeout","905":"offline","914":"key_version",
+                "900":"protocol","904":"protocol","908":"protocol"}.get(str(reply["Err"]),"invalid")
         if not isinstance(reply,dict) or reply.get("Err") or reply.get("devId",uid)!=uid:
             return None
         values=reply.get("dps")
@@ -78,3 +81,47 @@ def summarize(values,cloud,previous):
             value=str(values[k])
         rows.append(dict(dp=k,name=name,value=value,result=label,equal=compare))
     return rows,current
+
+
+def network_check(router,address):
+    """Fixed ICMP checks and one TCP connect. Run only in the executor."""
+    import socket
+    from icmplib import ping,SocketPermissionError
+    router,address=host(router),host(address)
+    if router==address:
+        raise ValueError
+    results=[]
+    for target in (router,address):
+        source=None
+        try:
+            with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
+                sock.connect((target,6668))
+                source=sock.getsockname()[0]
+        except OSError:
+            pass
+        try:
+            try:
+                reply=ping(target,count=2,interval=.3,timeout=1,privileged=False)
+            except SocketPermissionError:
+                reply=ping(target,count=2,interval=.3,timeout=1,privileged=True)
+            result="ok" if reply.is_alive else "silent"
+        except Exception:
+            result="unavailable"
+        results.append(dict(target=target,source=source,icmp=result))
+    try:
+        with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as sock:
+            sock.settimeout(4)
+            try:
+                sock.connect((address,6668))
+                tcp="open"
+            finally:
+                actual=sock.getsockname()[0]
+                if actual!="0.0.0.0":
+                    results[1]["source"]=actual
+    except TimeoutError:
+        tcp="timeout"
+    except ConnectionRefusedError:
+        tcp="refused"
+    except OSError:
+        tcp="network"
+    return dict(checks=results,tcp=tcp)
