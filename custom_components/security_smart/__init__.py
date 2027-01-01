@@ -14,6 +14,7 @@ async def async_setup_entry(hass, entry):
     from homeassistant.components import websocket_api
     from .radio import RADIO, radio, setup_radio, edit_radio
     from .lan_ws import lan_read, lan_watch
+    from .probe_ws import lan_probe
     from .monitor import install, monitor
     from .automation import save_plan
     from .commands import info, command
@@ -22,6 +23,7 @@ async def async_setup_entry(hass, entry):
         websocket_api.async_register_command(hass,radio)
         websocket_api.async_register_command(hass,lan_read)
         websocket_api.async_register_command(hass,lan_watch)
+        websocket_api.async_register_command(hass,lan_probe)
         websocket_api.async_register_command(hass,edit_radio)
         websocket_api.async_register_command(hass,monitor)
         websocket_api.async_register_command(hass,save_plan)
@@ -39,7 +41,7 @@ async def async_setup_entry(hass, entry):
     await panel_custom.async_register_panel(
         hass, frontend_url_path=PATH, webcomponent_name="security-smart-panel",
         sidebar_title="Security Smart", sidebar_icon="mdi:shield-home-outline",
-        module_url=URL + "?v=0.13.0", require_admin=True,
+        module_url=URL + "?v=0.14.0", require_admin=True,
         config={k: cfg[k] for k in ("panel","devices")},
     )
     try:

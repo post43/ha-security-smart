@@ -1,6 +1,19 @@
-# Security Smart G30 · 0.13.0
+# Security Smart G30 · 0.14.0
 
 Integrazione sperimentale con comandi facoltativi per Home Assistant. Decodifica i messaggi Tuya di una centrale TUGARD G30. Una zona memorizzata può appartenere a un allarme passato.
+
+## Confronto sensore · 0.14.0
+
+Aggiorna integrazione e card, riavvia Core e ricarica la pagina. La prova richiede un amministratore, una G30 disinserita, il protocollo LAN 3.5 e un rilevatore già presente nell’inventario Radio G30.
+
+1. In LAN G30 ferma l’eventuale ascolto e attendi qualche secondo. Inserisci l’IPv4 privato della centrale e scegli un rilevatore.
+2. Con la porta ferma premi **Leggi riferimento**. Conferma la richiesta di dettaglio DP 38. Per RF #0 viene richiesto l’elenco e viene estratta solo la riga corrispondente.
+3. Muovi la porta. Premi **Confronta** almeno tre secondi dopo la prima risposta ed entro dieci minuti, con lo stesso account, indirizzo e rilevatore. Ripeti il confronto dopo il movimento inverso. Un nuovo riferimento sostituisce il precedente.
+4. La card mostra l’ultima lettura riuscita e il suo orario in **Diagnostica LAN**. Il confronto include stato, collegamento, batteria e attributo. Il valore 255 è assente. Le letture restano in memoria e non cambiano l’inventario o le associazioni.
+
+Il comando LAN invia esclusivamente la richiesta DP 38 generata dal componente. Una risposta deve corrispondere a operazione, gruppo, numero e tipo del rilevatore. Il dispositivo potrebbe ignorare la richiesta o inviare uno stato memorizzato. Un timeout non prova che il sensore sia scollegato. Normale e Allarme non equivalgono automaticamente a porta chiusa e aperta.
+
+Il monitor separato registra anche le variazioni di DP non classificati, indicando tipo e dimensione quando disponibili. Per i testi la dimensione è in byte UTF-8. Non vengono mostrati contenuti grezzi. Nessuna attribuzione automatica delle zone.
 
 ## Monitor radio LAN · 0.13.0
 

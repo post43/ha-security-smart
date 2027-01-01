@@ -1,9 +1,25 @@
-/* Security Smart Card 0.13.0 */
+/* Security Smart Card 0.14.0 */
 {
 const names={away:'Totale',home:'Parziale',night:'Notte',disarm:'Disinserisci'};
 const states={armed_away:'Totale',armed_home:'Parziale',armed_night:'Notte',pending:'In attesa',arming:'Inserimento',disarming:'Disinserimento',disarmed:'Disinserito',triggered:'Allarme in corso',unavailable:'Non disponibile',unknown:'Sconosciuto'};
 const safe=x=>String(x??'').replace(/[<>&"']/g,t=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[t]));
 const problems={busy:'Operazione in corso',blocked:'Verifica i sensori del profilo',state:'Stato cambiato o profilo non supportato',disabled:'Comandi disattivati',limited:'Troppi tentativi. Attendi 5 minuti.',invalid_pin:'PIN errato',native_code:'Usa il pannello nativo per il codice della centrale',service:'Errore della centrale. Verifica lo stato.'};
+
+function probeHTML14(data,escape){
+ if(!data?.values)return '';
+ const keys={status:'Stato',link:'Collegamento',battery:'Batteria',attribute:'Attributo'};
+ const labels={status:['Normale','Allarme','Guasto','Altro'],link:['Attivo','Disattivato'],battery:['Normale','Avviso']};
+ const value=(k,v)=>v===255?'Non riportato':escape(labels[k]?.[v]??v);
+ const time=t=>escape(new Date(t).toLocaleString('it-IT'));
+ const when=(data.before_time?time(data.before_time)+' → ':'')+time(data.time);
+ return `<div class="box"><strong>DP 38 · RF #${escape(data.serial)}</strong><p>${when}</p>
+ ${Object.entries(keys).map(([k,title])=>{
+   const diff=data.changes?.find(d=>d.field===k);
+   const comparison=diff?({same:'invariato',changed:'variato',unknown:'non confrontabile'})[diff.result]:'riferimento';
+   return `<div>${title} · ${diff?value(k,diff.before)+' → ':''}<strong>${value(k,data.values[k])}</strong> · ${comparison}</div>`
+ }).join('')}
+ <p>Lo stato radio non indica necessariamente se la porta è aperta o chiusa.</p></div>`
+}
 class SmartCard extends HTMLElement {
   static getStubConfig(){return {title:'Security Smart'}}
   getCardSize(){return 5}
@@ -31,7 +47,7 @@ class SmartCard extends HTMLElement {
       if(ticket!==this.ticket)return;
       if(quiet&&(this.mode||this.sending||this.pending))return;
       this.info=data;if(!quiet)this.note='';
-    }catch{if(ticket!==this.ticket||quiet)return;this.info=null;this.note='Configura Security Smart 0.13.0 in Home Assistant'}
+    }catch{if(ticket!==this.ticket||quiet)return;this.info=null;this.note='Configura Security Smart 0.14.0 in Home Assistant'}
     this.render();
   }
   cancel(){clearTimeout(this.timer);this.mode=null;this.note='';this.render()}
@@ -70,6 +86,7 @@ class SmartCard extends HTMLElement {
     }catch(e){this.note=problems[e.code]||'Esito incerto. Controlla la centrale.'}
     finally{this.sending=false;this.render()}
   }
+  static probeHTML(data){return probeHTML14(data,safe)}
   lanSummary(w){
     const e=w.events?.find(x=>x.source==='rx'||x.rows.some(r=>r.result==='changed'||r.result==='new'));
     return `<div class="box"><strong>Monitor LAN · ${w.error?'Errore':w.active?'In ascolto':'Terminato'}</strong>
@@ -130,6 +147,7 @@ class SmartCard extends HTMLElement {
       const events=(x.changes||[]).map(e=>`<br>${new Date(e.time).toLocaleString('it-IT')} · ${({status:'Stato',battery:'Batteria',link:'Collegamento'})[e.key]} · ${fields[e.key][e.before]} → ${fields[e.key][e.after]}`).join('');
       return `<p><b>${name} #${x.serial}</b> <small>Cat. ${x.group} · Tipo ${x.kind}</small> · ${safe([local.label||x.name,local.area].filter(Boolean).join(' · '))}${contact?' · '+safe(all[contact]?.attributes.friendly_name||contact)+' · '+(state==='on'?'Aperto':state==='off'?'Chiuso':'Senza dati'):''}<br><small>Ultima lettura · ${x.time?new Date(x.time).toLocaleString('it-IT'):'—'} · ${fields.status[x.status]||'Stato non riportato'}${events}</small></p>`
     }).join('')}`:''}
+    ${cfg?.lan_probe&&!this.mode?`<details><summary>Diagnostica LAN · ultima lettura RF #${safe(cfg.lan_probe.serial)}</summary>${probeHTML14(cfg.lan_probe,safe)}</details>`:''}
     ${cfg?.lan_watch?.started && !this.mode ? this.lanSummary(cfg.lan_watch) : ''}
     <p role="status">${safe(this.note)}</p></ha-card>`;
     if(this.last!==html){this.last=html;this.shadowRoot.innerHTML=html}
@@ -177,10 +195,48 @@ class SecuritySmart extends HTMLElement{
   <button class="save" data-act="lan-read">Leggi stato LAN</button></div>
   <div class="line"><label>IPv4 del router <input id="lanRouter" autocomplete="off" maxlength="15" placeholder="Indirizzo privato"></label>
   <button data-act="lan-test">Diagnostica da Core</button></div><div id="netReport"></div>
-  <p role="status" id="lanNote"></p></article><article><h2>Monitor radio LAN</h2>
+  <p role="status" id="lanNote"></p></article><article><h2>Confronto sensore · DP 38</h2>
+  <p>Tuya 3.5 · Centrale disinserita. Ferma il monitor prima della prova. Indica sopra l’IPv4 della centrale e seleziona un rilevatore già censito.</p>
+  <div class="line"><label>Rilevatore <select id="probeSensor"></select></label>
+  <button data-act="probe-refresh">Aggiorna elenco locale</button></div>
+  <p>Registra il riferimento, muovi la porta e confronta entro 10 minuti. Per RF #0 viene richiesto l’elenco dei rilevatori.</p>
+  <div class="line"><button class="save" data-act="probe-before">1 · Leggi riferimento</button>
+  <button data-act="probe-after">2 · Confronta</button></div>
+  <p id="probeNote" role="status"></p><div id="probeResult"></div></article>
+  <article><h2>Monitor radio LAN</h2>
   <p>Ascolto per 10 minuti con lettura ogni 30 secondi. Seleziona un protocollo esplicito sopra. Le altre letture manuali restano sospese durante la sessione.</p>
   <div class="line"><button class="save" data-act="watch-start">Avvia ascolto</button><button data-act="watch-stop">Ferma</button></div>
   <p id="watchState" role="status"></p><div id="watchEvents"></div></article><div id="lanResult"></div>`;
+  if(this.h?.user?.is_admin)this.probeList();
+ }
+ async probeList(){
+  const note=this.el('probeNote'),select=this.el('probeSensor');
+  try{
+   const data=await this.h.callWS({type:'security_smart/info'});
+   const rows=data.inventory.filter(x=>x.group===0).map(x=>[String(x.serial),
+     'RF #'+x.serial+' · '+(x.local?.label||x.name||({0:'Volumetrico',1:'Magnetico',10:'Campanello'}[x.kind]||'Rilevatore'))]);
+   select.innerHTML=this.options([['','Seleziona'],...rows],select.value||'');
+   note.textContent=rows.length?'':'Inventario vuoto. Apri Radio G30 per leggere i rilevatori.';
+  }catch{note.textContent='Elenco non disponibile.'}
+ }
+ async probeLan(step){
+  if(this.probing)return;
+  const note=this.el('probeNote'),box=this.el('probeResult'),id=this.el('probeSensor').value;
+  const address=this.el('lanHost').value.trim(),serial=Number(id);
+  if(!id||!address){note.textContent='Seleziona un rilevatore e inserisci l’indirizzo della centrale.';return}
+  if(this.h.states[this.cfg.panel]?.state!=='disarmed'){note.textContent='Centrale non disinserita.';return}
+  if(!confirm('Inviare una richiesta di lettura DP 38 via LAN 3.5 per RF #'+serial+' a '+address+'?'))return;
+  this.probing=true;note.textContent='Attendo una risposta compatibile…';box.innerHTML='';
+  try{
+   const data=await this.h.callWS({type:'security_smart/lan_probe',panel:this.cfg.panel,address,serial,step});
+   if(data.outcome!=='received'){
+    note.textContent=({timeout:'Nessuna risposta DP 38 valida entro il tempo previsto.',unmatched:'Ricevuto un pacchetto diverso o non decodificabile.',rejected:'Richiesta rifiutata.'})[data.outcome]||'Connessione o stato non disponibile.';return
+   }
+   note.textContent=step==='before'?'Riferimento acquisito. Attendi almeno 3 secondi prima di confrontare.':'Confronto completato.';
+   box.innerHTML=customElements.get('security-smart-card')?.probeHTML?.(data)??'Aggiorna anche la card e ricarica la pagina.';
+   this.card.load?.();
+  }catch(e){note.textContent=({busy:'Monitor attivo o lettura recente. Ferma il monitor e attendi qualche secondo.',baseline:'Ripeti il riferimento per questo sensore e indirizzo.',state:'Centrale non disinserita.',address:'IPv4 privato non valido.'})[e.code]||'Verifica DP 38 non riuscita.'}
+  finally{this.probing=false}
  }
  async watchLan(action){
   if((this.watching&&action==="get")||!this.h?.user?.is_admin||this.tab!=='LAN G30')return;
@@ -201,7 +257,7 @@ class SecuritySmart extends HTMLElement{
     const changes=e.rows.map(r=>{
      const cache=r.equal==null?'senza confronto':r.equal?'cache uguale':'cache diversa';
      const label=({first:'base',new:'nuovo',same:'ripetuto',changed:'variato'})[r.result];
-     return `<div>DP ${esc(r.dp)} · ${esc(r.name||'Altro')} · <strong>${esc(r.value??'—')}</strong> · ${esc(label)} · ${cache}</div>`
+     return `<div>DP ${esc(r.dp)} · ${esc(r.name||'Altro')}${r.format?' · '+esc(r.format):''} · <strong>${esc(r.value??'—')}</strong> · ${esc(label)} · ${cache}</div>`
     }).join('');
     return `<div class="box"><strong>${esc(time)} · ${e.source==='rx'?'Ricezione senza richiesta di stato':'Lettura richiesta'}</strong>${changes}</div>`
    }).join('');
@@ -467,6 +523,8 @@ class SecuritySmart extends HTMLElement{
  }
  async action(b){
   const {act,tab,filter}=b.dataset;
+  if(act==='probe-refresh')return this.probeList();
+  if(act==='probe-before'||act==='probe-after')return this.probeLan(act.slice(6));
   if(act==='watch-start'||act==='watch-stop')return this.watchLan(act.slice(6));
   if(act==='lan-read'||act==='lan-test')return this.readLan(b);
   if(act==='identify'){

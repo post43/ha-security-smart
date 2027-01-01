@@ -11,6 +11,21 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
+def describe(value):
+    """Report shape only. Do not expose unclassified DP contents."""
+    if isinstance(value, str):
+        return f"testo · {len(value.encode('utf-8'))} byte"
+    if isinstance(value, (bytes, bytearray)):
+        return f"binario · {len(value)} byte"
+    if isinstance(value, bool):
+        return "booleano"
+    if isinstance(value, (float, int)):
+        return "numero"
+    if isinstance(value, (list, dict)):
+        return f"struttura · {len(value)} elementi"
+    return "non classificato"
+
+
 class History:
     def __init__(self):
         self.events = deque(maxlen=80)
@@ -35,6 +50,9 @@ class History:
         self.samples += 1
         changes = [r for r in rows if r["dp"] in values and
                    (source == "rx" or r["result"] != "same" or self.samples == 1)]
+        for row in changes:
+            if not row["name"]:
+                row["format"] = describe(values[row["dp"]])
         if changes:
             self.events.appendleft(dict(time=now(), source=source, rows=changes))
 

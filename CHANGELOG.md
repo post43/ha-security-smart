@@ -1,3 +1,6 @@
+## 0.14.0
+Diagnostica LAN 3.5 per rilevatore, confronto temporaneo delle risposte DP 38 e informazioni sui valori non classificati nel monitor.
+
 ## 0.13.0
 Monitor radio LAN per amministratori con sessione di 10 minuti, confronto con cache Tuya, variazioni e ripetizioni. Arresto se la centrale lascia lo stato disinserito.
 

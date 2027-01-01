@@ -57,3 +57,6 @@ const report=p.networkRows({tcp:'refused',checks:[{target:'<img>',source:'10.0.0
 assert.match(report,/Connessione rifiutata/);assert.doesNotMatch(report,/<img>/);
 assert.match(p.el('lan').innerHTML,/Avvia ascolto/);
 assert.match(p.el('lan').innerHTML,/watch-stop/);
+assert.match(p.el('lan').innerHTML,/probe-before/);
+assert.match(p.el('lan').innerHTML,/probe-after/);
+assert.match(p.el('lan').innerHTML,/Confronto sensore/);
