@@ -9,6 +9,7 @@ from .commands import KEY
 from .lan import host
 from .lan_probe import compare, probe
 from .radio import RADIO
+from .frame_report import report
 
 
 @ws.websocket_command({vol.Required("type"): "security_smart/lan_probe",
@@ -70,16 +71,18 @@ async def lan_probe(hass, connection, msg):
         if not after:
             root.pop("probe_baseline", None)
             root.pop("probe_result", None)
-        data = await probe(hass.async_add_executor_job, ready, uid, address, key, serial, row["kind"])
+        frame = {}
+        data = await probe(hass.async_add_executor_job, ready, uid, address, key, serial, row["kind"], capture=frame)
         if not ready():
             return fail("state")
         if data["outcome"] == "received":
+            data["frames"] = report(frame, previous[3] if after else None)
             data["step"] = msg["step"]
             if after:
                 data["changes"] = compare(previous[2]["values"], data["values"])
                 data["before_time"] = previous[2]["time"]
             else:
-                root["probe_baseline"] = (target, monotonic(), data)
+                root["probe_baseline"] = (target, monotonic(), data, frame)
             root["probe_result"] = data
         connection.send_result(msg["id"], data)
     except Exception:

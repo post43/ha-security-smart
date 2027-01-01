@@ -42,3 +42,7 @@ for error,expected in [(TimeoutError(),"timeout"),(ConnectionRefusedError(),"ref
         assert result["tcp"]==expected and ping.call_count==2
         assert result["checks"][1]["source"]=="10.0.0.5"
         assert result["checks"][0]["icmp"]=="silent"
+rows,_=summarize({23:2,32:"normal",33:"private"}, {}, None)
+display={r["dp"]:r["value"] for r in rows}
+assert display[32]=="normal" and display[23]=="2" and display[33]=="7 byte UTF-8"
+assert "private" not in repr(rows)

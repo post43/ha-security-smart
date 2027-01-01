@@ -1,10 +1,30 @@
-/* Security Smart Card 0.14.0 */
+/* Security Smart Card 0.15.0 */
 {
 const names={away:'Totale',home:'Parziale',night:'Notte',disarm:'Disinserisci'};
 const states={armed_away:'Totale',armed_home:'Parziale',armed_night:'Notte',pending:'In attesa',arming:'Inserimento',disarming:'Disinserimento',disarmed:'Disinserito',triggered:'Allarme in corso',unavailable:'Non disponibile',unknown:'Sconosciuto'};
 const safe=x=>String(x??'').replace(/[<>&"']/g,t=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[t]));
 const problems={busy:'Operazione in corso',blocked:'Verifica i sensori del profilo',state:'Stato cambiato o profilo non supportato',disabled:'Comandi disattivati',limited:'Troppi tentativi. Attendi 5 minuti.',invalid_pin:'PIN errato',native_code:'Usa il pannello nativo per il codice della centrale',service:'Errore della centrale. Verifica lo stato.'};
 
+function frameReport15(rows,esc){
+ if(!rows?.length)return '';
+ const names={23:'Rete telefonica',32:'Stato centrale',33:'Informazioni centrale',38:'Risposta radio',39:'Stato periferica'};
+ const states={absent:'Assente',empty:'Vuoto',invalid:'Formato inatteso',null:'Nullo'};
+ const display=x=>x.state==='present'?(x.value!==undefined?esc(x.value):esc(x.size)+' byte'+(x.dp===33?' UTF-8':'')):states[x.state]||'Non disponibile';
+ const describe=(r,i)=>{
+  if(r.dp!==38||r.scope!=='detail')return String(i);
+  const fields=['operazione','gruppo','numero RF','tipo','attributo','collegamento','stato','batteria','lunghezza nome'];
+  return i+' ('+(fields[i]||'nome')+')'
+ };
+ return `<section class="box"><h3>Analisi della risposta LAN</h3>
+ ${rows.map(r=>{
+   const note=({baseline:'riferimento',presence:'disponibilità cambiata',same:'invariato',unknown:'non confrontabile',changed:'variato'})[r.result]||'';
+   const scope=r.scope==='list'?' · intero elenco ricevuto':r.scope==='detail'?' · dettaglio RF':'';
+   const delta=r.length_delta?' · lunghezza '+(r.length_delta>0?'+':'')+esc(r.length_delta)+' byte':'';
+   const offsets=r.count?`<br>Posizioni diverse (${esc(r.count)}) · ${esc(r.offsets.map(i=>describe(r,i)).join(', '))}${r.count>r.offsets.length?' …':''}`:'';
+   return `<p><b>DP ${esc(r.dp)} · ${names[r.dp]||'Altro'}</b>${scope}<br>${r.previous?display(r.previous)+' → ':''}<strong>${display(r)}</strong> · ${note}${delta}${offsets}</p>`
+ }).join('')}
+ <small>Posizioni da zero, fino a 24 per campo. Il confronto riguarda i byte comuni. Il DP 38 è decodificato da Base64. Un cambio di lunghezza può spostare i dati.</small></section>`
+}
 function probeHTML14(data,escape){
  if(!data?.values)return '';
  const keys={status:'Stato',link:'Collegamento',battery:'Batteria',attribute:'Attributo'};
@@ -18,6 +38,7 @@ function probeHTML14(data,escape){
    const comparison=diff?({same:'invariato',changed:'variato',unknown:'non confrontabile'})[diff.result]:'riferimento';
    return `<div>${title} · ${diff?value(k,diff.before)+' → ':''}<strong>${value(k,data.values[k])}</strong> · ${comparison}</div>`
  }).join('')}
+ ${frameReport15(data.frames,escape)}
  <p>Lo stato radio non indica necessariamente se la porta è aperta o chiusa.</p></div>`
 }
 class SmartCard extends HTMLElement {
@@ -47,7 +68,7 @@ class SmartCard extends HTMLElement {
       if(ticket!==this.ticket)return;
       if(quiet&&(this.mode||this.sending||this.pending))return;
       this.info=data;if(!quiet)this.note='';
-    }catch{if(ticket!==this.ticket||quiet)return;this.info=null;this.note='Configura Security Smart 0.14.0 in Home Assistant'}
+    }catch{if(ticket!==this.ticket||quiet)return;this.info=null;this.note='Configura Security Smart 0.15.0 in Home Assistant'}
     this.render();
   }
   cancel(){clearTimeout(this.timer);this.mode=null;this.note='';this.render()}
@@ -195,7 +216,7 @@ class SecuritySmart extends HTMLElement{
   <button class="save" data-act="lan-read">Leggi stato LAN</button></div>
   <div class="line"><label>IPv4 del router <input id="lanRouter" autocomplete="off" maxlength="15" placeholder="Indirizzo privato"></label>
   <button data-act="lan-test">Diagnostica da Core</button></div><div id="netReport"></div>
-  <p role="status" id="lanNote"></p></article><article><h2>Confronto sensore · DP 38</h2>
+  <p role="status" id="lanNote"></p></article><article><h2>Confronto sensore · DP 38</h2><p>Analisi dei DP 32, 33, 38 e 39 con la rete telefonica (DP 23) come riferimento separato. Nessun contenuto privato del DP 33 viene mostrato.</p>
   <p>Tuya 3.5 · Centrale disinserita. Ferma il monitor prima della prova. Indica sopra l’IPv4 della centrale e seleziona un rilevatore già censito.</p>
   <div class="line"><label>Rilevatore <select id="probeSensor"></select></label>
   <button data-act="probe-refresh">Aggiorna elenco locale</button></div>

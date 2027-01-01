@@ -1,3 +1,6 @@
+## 0.15.0
+Confronto per posizione del DP 38 convalidato e del testo DP 33. Stato generale DP 32 e codici DP 23 e 39. Nessuna nuova richiesta alla centrale.
+
 ## 0.14.0
 Diagnostica LAN 3.5 per rilevatore, confronto temporaneo delle risposte DP 38 e informazioni sui valori non classificati nel monitor.
 

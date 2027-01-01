@@ -51,7 +51,7 @@ class History:
         changes = [r for r in rows if r["dp"] in values and
                    (source == "rx" or r["result"] != "same" or self.samples == 1)]
         for row in changes:
-            if not row["name"]:
+            if not row["name"] or (row["dp"] == 23 and row["value"] is None):
                 row["format"] = describe(values[row["dp"]])
         if changes:
             self.events.appendleft(dict(time=now(), source=source, rows=changes))

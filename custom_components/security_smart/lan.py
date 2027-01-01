@@ -7,7 +7,7 @@ from secrets import token_bytes
 
 NETWORKS=tuple(IPv4Network(s) for s in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"))
 VERSIONS=("3.3","3.4","3.5")
-FIELDS={24:"zone_attribute",26:"alarm_msg",36:"sub_class",37:"sub_type",
+FIELDS={23:"telnet_state",32:"master_state",33:"master_information",24:"zone_attribute",26:"alarm_msg",36:"sub_class",37:"sub_type",
         38:"sub_admin",39:"sub_state",101:"notification_msg"}
 _salt=token_bytes(16)
 
@@ -79,6 +79,13 @@ def summarize(values,cloud,previous):
         if k in (24,36,37,39) and str(values.get(k)) in (
                 {str(i) for i in range(256)}|{"Normal","Delay","Home","Off","HomeDelay","24Hours","24HoursMute"}):
             value=str(values[k])
+        if k == 32 and values.get(k) in ("normal", "alarm"):
+            value = values[k]
+        if k == 23 and str(values.get(k)) in ("1", "2", "3", "4"):
+            value = str(values[k])
+        if k == 33 and isinstance(values.get(k), str):
+            size = len(values[k].encode("utf-8", errors="surrogatepass"))
+            value = f"{size} byte UTF-8" if size else "Vuoto"
         rows.append(dict(dp=k,name=name,value=value,result=label,equal=compare))
     return rows,current
 

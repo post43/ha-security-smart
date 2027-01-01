@@ -1,6 +1,17 @@
-# Security Smart G30 · 0.14.0
+# Security Smart G30 · 0.15.0
 
 Integrazione sperimentale con comandi facoltativi per Home Assistant. Decodifica i messaggi Tuya di una centrale TUGARD G30. Una zona memorizzata può appartenere a un allarme passato.
+
+## Analisi della risposta LAN · 0.15.0
+
+Aggiorna anche la card, riavvia Core e ricarica la plancia. Usa Leggi riferimento e Confronta come indicato sotto. La diagnostica usa le stesse richieste della 0.14.0. Non invia comandi ai DP 23, 32, 33 o 39.
+
+- DP 32 riporta lo stato generale normal o alarm. Non indica il contatto di una porta.
+- DP 33 è un testo di sola lettura. Il confronto usa i byte UTF-8 senza dedurre il formato del contenuto. Assente, nullo e vuoto sono distinti.
+- DP 38 confronta tutti i byte della risposta Base64 decodificata e convalidata. Le posizioni partono da zero. Nel dettaglio individuale i byte 4, 5, 6 e 7 corrispondono ad attributo, collegamento, stato e batteria. Il valore 255 non conferma alcuno stato. Per RF #0 si confronta il pacchetto di elenco che contiene la voce richiesta, quindi possono incidere anche altri rilevatori.
+- DP 39 riporta un codice della periferica, senza prova che sia riferito al rilevatore selezionato. DP 23 riguarda la rete telefonica.
+
+I dati accessori provengono dallo stato iniziale e dalle eventuali risposte successive della stessa interrogazione. La card mostra fino a 24 posizioni diverse per campo e la differenza di lunghezza. Variazioni di testo o di ordine possono spostare i byte senza indicare attività radio. Il riferimento usa impronte per posizione in memoria. I contenuti grezzi non vengono esposti dalla diagnostica.
 
 ## Confronto sensore · 0.14.0
 
