@@ -1,4 +1,4 @@
-/* Security Smart Card 0.9.0 */
+/* Security Smart Card 0.13.0 */
 {
 const names={away:'Totale',home:'Parziale',night:'Notte',disarm:'Disinserisci'};
 const states={armed_away:'Totale',armed_home:'Parziale',armed_night:'Notte',pending:'In attesa',arming:'Inserimento',disarming:'Disinserimento',disarmed:'Disinserito',triggered:'Allarme in corso',unavailable:'Non disponibile',unknown:'Sconosciuto'};
@@ -20,7 +20,7 @@ class SmartCard extends HTMLElement {
     this.render();
   }
   connectedCallback(){clearInterval(this.rfTimer);this.rfTimer=setInterval(()=>{
-    if(this.open&&!this.mode&&!this.sending&&!this.pending&&!document.hidden&&this.h?.user?.is_admin)this.load(true)
+    if((this.open||this.info?.lan_watch?.active)&&!this.mode&&!this.sending&&!this.pending&&!document.hidden&&this.h?.user?.is_admin)this.load(true)
   },10000);if(this.h)this.load()}
   disconnectedCallback(){clearInterval(this.rfTimer);this.ticket={};this.info=null;clearTimeout(this.timer);clearTimeout(this.wait);this.mode=null;this.pending=null;this.shadowRoot.innerHTML='';this.last=null}
   async load(quiet=false){
@@ -31,7 +31,7 @@ class SmartCard extends HTMLElement {
       if(ticket!==this.ticket)return;
       if(quiet&&(this.mode||this.sending||this.pending))return;
       this.info=data;if(!quiet)this.note='';
-    }catch{if(ticket!==this.ticket||quiet)return;this.info=null;this.note='Configura Security Smart 0.9.0 in Home Assistant'}
+    }catch{if(ticket!==this.ticket||quiet)return;this.info=null;this.note='Configura Security Smart 0.13.0 in Home Assistant'}
     this.render();
   }
   cancel(){clearTimeout(this.timer);this.mode=null;this.note='';this.render()}
@@ -69,6 +69,11 @@ class SmartCard extends HTMLElement {
       this.wait=setTimeout(()=>{this.pending=null;this.note='Conferma non ricevuta. Verifica la centrale.';this.render()},330000);
     }catch(e){this.note=problems[e.code]||'Esito incerto. Controlla la centrale.'}
     finally{this.sending=false;this.render()}
+  }
+  lanSummary(w){
+    const e=w.events?.find(x=>x.source==='rx'||x.rows.some(r=>r.result==='changed'||r.result==='new'));
+    return `<div class="box"><strong>Monitor LAN · ${w.error?'Errore':w.active?'In ascolto':'Terminato'}</strong>
+      <p>${safe(w.samples)} messaggi · ${e?safe(new Date(e.time).toLocaleTimeString('it-IT'))+' · '+(e.source==='rx'?'Ricezione':'Lettura')+' · DP '+safe(e.rows.map(r=>r.dp).join(', ')):'Nessuna variazione rilevata'}</p></div>`
   }
   render(){
     if(!this.h)return;
@@ -125,6 +130,7 @@ class SmartCard extends HTMLElement {
       const events=(x.changes||[]).map(e=>`<br>${new Date(e.time).toLocaleString('it-IT')} · ${({status:'Stato',battery:'Batteria',link:'Collegamento'})[e.key]} · ${fields[e.key][e.before]} → ${fields[e.key][e.after]}`).join('');
       return `<p><b>${name} #${x.serial}</b> <small>Cat. ${x.group} · Tipo ${x.kind}</small> · ${safe([local.label||x.name,local.area].filter(Boolean).join(' · '))}${contact?' · '+safe(all[contact]?.attributes.friendly_name||contact)+' · '+(state==='on'?'Aperto':state==='off'?'Chiuso':'Senza dati'):''}<br><small>Ultima lettura · ${x.time?new Date(x.time).toLocaleString('it-IT'):'—'} · ${fields.status[x.status]||'Stato non riportato'}${events}</small></p>`
     }).join('')}`:''}
+    ${cfg?.lan_watch?.started && !this.mode ? this.lanSummary(cfg.lan_watch) : ''}
     <p role="status">${safe(this.note)}</p></ha-card>`;
     if(this.last!==html){this.last=html;this.shadowRoot.innerHTML=html}
   }
@@ -163,6 +169,7 @@ class SecuritySmart extends HTMLElement{
   box.hidden=this.tab!=='LAN G30';
   if(box.hidden||this.lanReady)return;
   this.lanReady=true;
+  this.watchActive=true;
   box.innerHTML=`<article><h2>Confronto LAN e Tuya</h2>
   <p>Lettura manuale a centrale disinserita. Chiave gestita da Home Assistant. Nessuna modifica alla G30.</p>
   <div class="line"><label>IPv4 della centrale <input id="lanHost" autocomplete="off" maxlength="15" placeholder="Indirizzo privato"></label>
@@ -170,7 +177,37 @@ class SecuritySmart extends HTMLElement{
   <button class="save" data-act="lan-read">Leggi stato LAN</button></div>
   <div class="line"><label>IPv4 del router <input id="lanRouter" autocomplete="off" maxlength="15" placeholder="Indirizzo privato"></label>
   <button data-act="lan-test">Diagnostica da Core</button></div><div id="netReport"></div>
-  <p role="status" id="lanNote"></p></article><div id="lanResult"></div>`;
+  <p role="status" id="lanNote"></p></article><article><h2>Monitor radio LAN</h2>
+  <p>Ascolto per 10 minuti con lettura ogni 30 secondi. Seleziona un protocollo esplicito sopra. Le altre letture manuali restano sospese durante la sessione.</p>
+  <div class="line"><button class="save" data-act="watch-start">Avvia ascolto</button><button data-act="watch-stop">Ferma</button></div>
+  <p id="watchState" role="status"></p><div id="watchEvents"></div></article><div id="lanResult"></div>`;
+ }
+ async watchLan(action){
+  if((this.watching&&action==="get")||!this.h?.user?.is_admin||this.tab!=='LAN G30')return;
+  const note=this.el('watchState'),req={type:'security_smart/lan_watch',action,panel:this.cfg.panel};
+  if(action==='start'){
+   req.address=this.el('lanHost').value.trim();req.version=this.el('lanVersion').value;
+   if(!req.address||req.version==='auto'){note.textContent='Inserisci IPv4 e scegli il protocollo, ad esempio 3.5.';return}
+  }
+  const ticket=this.watching={};
+  try{
+   const w=await this.h.callWS(req);
+   if(ticket!==this.watching)return;
+   this.watchActive=w.active;
+   if(!w.started){note.textContent='Nessuna sessione';return}
+   note.textContent=(w.error?'Connessione interrotta':w.active?'In ascolto':'Terminato')+' · '+w.samples+' messaggi · avvio '+new Date(w.started).toLocaleTimeString('it-IT');
+   const events=w.events.map(e=>{
+    const time=new Date(e.time).toLocaleTimeString('it-IT');
+    const changes=e.rows.map(r=>{
+     const cache=r.equal==null?'senza confronto':r.equal?'cache uguale':'cache diversa';
+     const label=({first:'base',new:'nuovo',same:'ripetuto',changed:'variato'})[r.result];
+     return `<div>DP ${esc(r.dp)} · ${esc(r.name||'Altro')} · <strong>${esc(r.value??'—')}</strong> · ${esc(label)} · ${cache}</div>`
+    }).join('');
+    return `<div class="box"><strong>${esc(time)} · ${e.source==='rx'?'Ricezione senza richiesta di stato':'Lettura richiesta'}</strong>${changes}</div>`
+   }).join('');
+   if(events!==this.watchHTML){this.el('watchEvents').innerHTML=events;this.watchHTML=events}
+  }catch(e){note.textContent=e.code==='busy'?'Operazione in corso, riprova fra poco.':'Monitor non disponibile. Verifica centrale disinserita, indirizzo e connessione.'}
+  finally{if(ticket===this.watching)this.watching=false}
  }
  async readLan(button){
   if(this.lanBusy)return;
@@ -416,8 +453,8 @@ class SecuritySmart extends HTMLElement{
  }
  set panel(p){this.cfg=p.config;this.paint()}
  set hass(h){const first=this.h?.connection!==h.connection;this.h=h;this.card.hass=h;if(this.stream&&this.el('live').lastElementChild)this.el('live').lastElementChild.hass=h;this.paint();if(first&&h.user?.is_admin)this.load()}
- connectedCallback(){this.learnTimer=setInterval(()=>{if(this.tab==='Apprendimento'&&!document.hidden)this.observe()},2000);this.timer=setInterval(()=>{if(!document.hidden)this.load()},15000);if(this.h)this.load()}
- disconnectedCallback(){clearInterval(this.learnTimer);this.polling=null;if(this.stream)this.live(null);clearInterval(this.timer);this.request=null}
+ connectedCallback(){this.watchTimer=setInterval(()=>{if(this.watchActive&&this.tab==='LAN G30'&&!document.hidden&&!this.watching)this.watchLan('get')},2500);this.learnTimer=setInterval(()=>{if(this.tab==='Apprendimento'&&!document.hidden)this.observe()},2000);this.timer=setInterval(()=>{if(!document.hidden)this.load()},15000);if(this.h)this.load()}
+ disconnectedCallback(){clearInterval(this.watchTimer);clearInterval(this.learnTimer);this.polling=null;if(this.stream)this.live(null);clearInterval(this.timer);this.request=null}
  async load(){
   if(!this.h?.user?.is_admin||this.request)return;
   const request=this.request={};
@@ -430,6 +467,7 @@ class SecuritySmart extends HTMLElement{
  }
  async action(b){
   const {act,tab,filter}=b.dataset;
+  if(act==='watch-start'||act==='watch-stop')return this.watchLan(act.slice(6));
   if(act==='lan-read'||act==='lan-test')return this.readLan(b);
   if(act==='identify'){
    this.guide=Number(b.dataset.serial);

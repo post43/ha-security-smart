@@ -1,12 +1,20 @@
-# Security Smart G30 · 0.12.0
+# Security Smart G30 · 0.13.0
 
 Integrazione sperimentale con comandi facoltativi per Home Assistant. Decodifica i messaggi Tuya di una centrale TUGARD G30. Una zona memorizzata può appartenere a un allarme passato.
+
+## Monitor radio LAN · 0.13.0
+
+Dopo il riavvio apri LAN G30 da amministratore, indica l’IPv4 privato e il protocollo già verificati con Leggi stato LAN. Premi Avvia ascolto a centrale disinserita. La sessione continua anche se chiudi la pagina. Si ferma dopo 10 minuti, su richiesta, se la centrale lascia lo stato disinserito o se si verifica un errore. Durante la sessione il monitor occupa il canale delle letture manuali.
+
+Il monitor richiede lo stato iniziale e poi ogni 30 secondi. Fra le letture riceve i messaggi sulla connessione persistente con heartbeat. Ricezione indica un messaggio acquisito in ascolto e può includere risposte ritardate. I campi mancanti nei messaggi parziali conservano il riferimento precedente. La cache Tuya può aggiornarsi in ritardo. Gli ultimi 80 gruppi di dati restano in memoria fino alla sessione successiva o al riavvio. I messaggi grezzi e le chiavi non sono mostrati.
+
+Per verificare un contatto, annota gli orari di due aperture e chiusure dello stesso sensore, distanziate di almeno 10 secondi. Confronta gli eventi con gli orari prima di attribuire una zona. La sola variazione di un DP non identifica il sensore.
 
 ## Diagnostica da Core · 0.12.0
 In LAN G30 inserisci gli IPv4 privati di centrale e router. A centrale disinserita, Diagnostica da Core esegue due ping per indirizzo e apre una connessione TCP sulla porta 6668 della sola centrale. Mostra la sorgente scelta dal sistema prima di eventuale NAT. Un timeout non dimostra che la porta sia chiusa. Attendi tre secondi prima di Leggi stato LAN per verificare separatamente il protocollo. Nessuna modifica alle rotte.
 
 ## LAN G30 · 0.11.0
-Aggiorna l’integrazione da HACS e riavvia Home Assistant. La card resta alla 0.9.0. Nel pannello amministrativo LAN G30 indica solo l’IPv4 privato della centrale. Leggi stato LAN usa TinyTuya 1.22.1 con la chiave già presente nella sessione Tuya di Home Assistant. Richiede la centrale disinserita e disponibile in Tuya. Nessuna ricerca in rete, nessun invio periodico. In automatico prova 3.3, 3.4 e 3.5 e si ferma alla prima risposta con DP.
+Aggiorna l’integrazione da HACS e riavvia Home Assistant. Nel pannello amministrativo LAN G30 indica solo l’IPv4 privato della centrale. Leggi stato LAN usa TinyTuya 1.22.1 con la chiave già presente nella sessione Tuya di Home Assistant. Richiede la centrale disinserita e disponibile in Tuya. La lettura manuale non avvia il monitor. In automatico prova 3.3, 3.4 e 3.5 e si ferma alla prima risposta con DP.
 
 Ripeti la lettura per confrontare due condizioni sullo stesso indirizzo e protocollo. Il riferimento è l’ultima risposta valida in memoria, condivisa tra amministratori fino al riavvio o alla ricarica. I DP 24, 36, 37 e 39 mostrano codici selezionati. Gli altri contenuti sono omessi. Una variazione non dimostra lo stato di una porta.
 

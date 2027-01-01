@@ -80,3 +80,74 @@ async def lan_read(hass,connection,msg):
     finally:
         root["busy"]=False
         root["next"]=monotonic()+3
+
+
+@ws.websocket_command({vol.Required("type"): "security_smart/lan_watch",
+                       vol.Required("panel"): str,
+                       vol.Required("action"): vol.In(("start", "stop", "get")),
+                       vol.Optional("address"): str,
+                       vol.Optional("version"): vol.In(VERSIONS)})
+@ws.require_admin
+@ws.async_response
+async def lan_watch(hass, connection, msg):
+    from .lan_watch import listen, now
+    from .sensor import tuya_device
+    from homeassistant.helpers.event import async_track_state_change_event
+    from homeassistant.core import callback
+
+    def fail(code):
+        connection.send_error(msg["id"], code, "Monitor LAN non disponibile")
+
+    cfg = hass.data.get(KEY)
+    root = hass.data.get(RADIO)
+    panel = msg["panel"]
+    if not cfg or not root or cfg["panel"] != panel:
+        return fail("inactive")
+    session = root.get("watch", {"active": False})
+    if msg["action"] == "stop":
+        session["active"] = False
+    if msg["action"] != "start":
+        connection.send_result(msg["id"], session)
+        return
+    if root["busy"] or monotonic() < root["next"]:
+        return fail("busy")
+    try:
+        address = host(msg["address"])
+        version = msg["version"]
+    except (ValueError, KeyError):
+        return fail("address")
+
+    def ready():
+        state = hass.states.get(panel)
+        return (cfg is hass.data.get(KEY) and root is hass.data.get(RADIO)
+                and state is not None and state.state == "disarmed")
+
+    if not ready():
+        return fail("state")
+    found = tuya_device(hass, panel)
+    if not found or getattr(found[2], "category", None) != "mal":
+        return fail("offline")
+    _, uid, device = found
+    key = getattr(device, "local_key", None)
+    if not isinstance(key, str) or len(key.encode()) != 16 or len(set(key)) < 2:
+        return fail("key_missing")
+
+    @callback
+    def changed(event):
+        state = event.data.get("new_state")
+        if not state or state.state != "disarmed":
+            session["active"] = False
+
+    async def run():
+        try:
+            await listen(hass.async_add_executor_job, ready, lambda: dict(device.status),
+                         session, uid, address, key, version)
+        finally:
+            unsubscribe()
+            root.update(busy=False, next=monotonic()+3)
+
+    session = dict(active=True, started=now(), samples=0, events=[])
+    unsubscribe = async_track_state_change_event(hass, [panel], changed)
+    root.update(busy=True, watch=session)
+    hass.async_create_background_task(run(), "Security Smart LAN watch")
+    connection.send_result(msg["id"], session)

@@ -18,9 +18,10 @@ async def info(hass, connection, msg):
     if not cfg:
         connection.send_error(msg["id"], "inactive", "Configurazione grafica assente")
         return
-    from .radio import inventory
+    from .radio import inventory, RADIO
     from .discovery import zones
     connection.send_result(msg["id"], {
+        "lan_watch":hass.data.get(RADIO, {}).get("watch", {}),
         "inventory":inventory(hass), "panel": cfg["panel"], "devices":cfg["devices"],
         "zones":zones(cfg.get("zone_names","")),
         "revision":cfg.get("revision",""),

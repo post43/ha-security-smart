@@ -55,3 +55,5 @@ assert.match(lanRows,/Variato/);assert.doesNotMatch(lanRows,/<img>/);
 assert.match(p.el('lan').innerHTML,/Diagnostica da Core/);
 const report=p.networkRows({tcp:'refused',checks:[{target:'<img>',source:'10.0.0.5',icmp:'silent'}]});
 assert.match(report,/Connessione rifiutata/);assert.doesNotMatch(report,/<img>/);
+assert.match(p.el('lan').innerHTML,/Avvia ascolto/);
+assert.match(p.el('lan').innerHTML,/watch-stop/);

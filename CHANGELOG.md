@@ -1,3 +1,6 @@
+## 0.13.0
+Monitor radio LAN per amministratori con sessione di 10 minuti, confronto con cache Tuya, variazioni e ripetizioni. Arresto se la centrale lascia lo stato disinserito.
+
 ## 0.12.0
 Diagnostica ICMP e TCP da Core, sorgente locale e risultati distinti per protocollo Tuya. Card invariata.
 
