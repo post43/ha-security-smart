@@ -18,8 +18,9 @@ async def async_setup_entry(hass, entry):
     from .monitor import install, monitor
     from .automation import save_plan
     from .commands import info, command
-    from .dashboard import dashboard, save_zones, start, catalog
+    from .dashboard import dashboard, save_zones, start, catalog, save_hybrid
     if not hass.data.get(DOMAIN+"_ws"):
+        websocket_api.async_register_command(hass,save_hybrid)
         websocket_api.async_register_command(hass,catalog)
         websocket_api.async_register_command(hass,radio)
         websocket_api.async_register_command(hass,local_archive)
@@ -43,7 +44,7 @@ async def async_setup_entry(hass, entry):
     await panel_custom.async_register_panel(
         hass, frontend_url_path=PATH, webcomponent_name="security-smart-panel",
         sidebar_title="Security Smart", sidebar_icon="mdi:shield-home-outline",
-        module_url=URL + "?v=0.19.0", require_admin=True,
+        module_url=URL + "?v=0.20.0", require_admin=True,
         config={k: cfg[k] for k in ("panel","devices")},
     )
     try:

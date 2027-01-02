@@ -43,6 +43,8 @@ def references(cfg, radio):
     for link in cfg.get("plan", {}).get("links", []):
         for eid in [*link["sensors"], link["camera"]]:
             add(eid, "Zona "+link["zone"]+" · Profili")
+    for key in cfg.get("hybrid",{}):
+        add(key, "Regole di intrusione")
     for item in radio:
         add(item.get("local", {}).get("contact"), "Contatto RF "+str(item["serial"])+" · Radio G30")
     return result

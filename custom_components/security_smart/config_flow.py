@@ -33,6 +33,7 @@ async def form(flow, step, old, submitted):
                 from .discovery import references
                 if (flow.config_entry.options or flow.config_entry.data) != flow.original:
                     return flow.async_abort(reason="linked")
+                data["hybrid"]=previous.get("hybrid",{})
                 data["catalog"]={k:v for k,v in previous.get("catalog",{}).items() if k in data["devices"]}
                 data["revision"]=uuid4().hex
                 links=references({**previous, **{k:data.get(k,[]) for k in ("check_home","check_away","check_night")},

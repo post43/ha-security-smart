@@ -25,6 +25,16 @@ async def start(hass, entry, cfg):
 
     from .automation import install
     notify=install(hass,entry,log,save)
+    from .hybrid import evaluate
+    from .profiles import plan
+
+    async def push(target, name):
+        try:
+            await hass.services.async_call("notify",target,{
+                "title":"Security Smart · Allarme locale","message":name},blocking=True)
+        except Exception:
+            log.append("push","Notifica allarme locale non inviata")
+            save()
 
     @callback
     def changed(event):
@@ -40,6 +50,23 @@ async def start(hass, entry, cfg):
             if after=="on" and KEY in hass.data:
                 hass.async_create_task(notify(hass.data[KEY],None,new))
             save()
+
+        elif new and hass.is_running and KEY in hass.data:
+            current=hass.data[KEY]
+            central=hass.states.get(panel)
+            mode=central.state if central else None
+            eid=new.entity_id
+            action=evaluate(current,eid,new.attributes.get("device_class"),before,after,mode)
+            if not action:
+                return
+            name=current.get("catalog",{}).get(eid,{}).get("name") or new.name
+            row=log.append("hybrid",action,entity=eid,name=name,mode=mode)
+            save()
+            if action=="alarm":
+                hass.bus.async_fire("security_smart_intrusion",dict(row))
+                target=plan(current)["target"]
+                if current["hybrid"][eid]["push"] and target.startswith("mobile_app_"):
+                    hass.async_create_task(push(target,name))
 
     from .sensor import tuya_device
 
@@ -107,7 +134,7 @@ async def dashboard(hass,connection,msg):
     from .discovery import references
     from .radio import inventory
     _, log,_=hass.data[DASH]
-    connection.send_result(msg["id"],dict(rows=log.rows,devices=cfg["devices"],catalog=cfg.get("catalog",{}),dependencies=references(cfg,inventory(hass)),plan=plan(cfg),revision=cfg.get("revision",""),targets=targets(hass),groups=groups(hass,cfg["devices"]),
+    connection.send_result(msg["id"],dict(rows=log.rows,hybrid=cfg.get("hybrid",{}),devices=cfg["devices"],catalog=cfg.get("catalog",{}),dependencies=references(cfg,inventory(hass)),plan=plan(cfg),revision=cfg.get("revision",""),targets=targets(hass),groups=groups(hass,cfg["devices"]),
         zone_names=cfg.get("zone_names",""),panel=cfg["panel"]))
 
 
@@ -182,4 +209,29 @@ async def catalog(hass,connection,msg):
     hass.data[KEY]=entry.options
     if updated["devices"]!=cfg["devices"]:
         async_dispatcher_send(hass,"security_smart_selection",updated["devices"])
+    connection.send_result(msg["id"],{"revision":updated["revision"]})
+
+
+@ws.websocket_command({vol.Required("type"):"security_smart/hybrid",
+    vol.Required("panel"):str,vol.Required("revision"):str,vol.Required("rules"):dict})
+@ws.require_admin
+@ws.async_response
+async def save_hybrid(hass,connection,msg):
+    from uuid import uuid4
+    from .hybrid import validate
+    from .profiles import plan
+    cfg=hass.data.get(KEY)
+    if not cfg or DASH not in hass.data or cfg["panel"]!=msg["panel"] or cfg.get("revision","")!=msg["revision"]:
+        return connection.send_error(msg["id"],"conflict","Ricarica le regole")
+    entry,_,_=hass.data[DASH]
+    if (entry.options or entry.data)!=cfg:
+        return connection.send_error(msg["id"],"conflict","Configurazione cambiata")
+    classes={eid:s.attributes.get("device_class") for eid in cfg["devices"] if (s:=hass.states.get(eid))}
+    try:
+        validate(msg["rules"],cfg["devices"],classes,plan(cfg)["target"],cfg.get("hybrid",{}))
+    except ValueError:
+        return connection.send_error(msg["id"],"invalid","Verifica sensori e destinatario")
+    updated={**cfg,"hybrid":msg["rules"],"revision":uuid4().hex}
+    hass.config_entries.async_update_entry(entry,options=updated)
+    hass.data[KEY]=entry.options
     connection.send_result(msg["id"],{"revision":updated["revision"]})

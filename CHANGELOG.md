@@ -1,3 +1,8 @@
+## 0.20.0
+In Regole scegli i contatti e i sensori binari di movimento da monitorare in Totale, Parziale o Notte. Le regole sono inizialmente disattivate. Simula rilevazioni mostra la configurazione senza salvarla. Prova salva le nuove rilevazioni nel Registro. Allarme locale pubblica anche l’evento Home Assistant `security_smart_intrusion` con entity, name, mode, time, kind e value. Le automazioni già in ascolto possono reagire. L’eventuale notifica usa il destinatario di Profili.
+
+Serve un nuovo passaggio da off a on e una modalità G30 selezionata e disponibile. Un sensore già attivo al momento dell’inserimento non genera un evento retroattivo. Nessuna azione diretta su G30 e sirene. Nessun ritardo, raggruppamento o conferma multipla in questa versione. Prima di rimuovere un sensore seleziona Escluso e salva.
+
 ## 0.19.0
 Catalogo delle entità con aggiunta e rimozione individuale, vincoli sulle associazioni attive, nome e ambiente locali, filtri per ruolo e simulazione descrittiva. Le viste Video e Antincendio rispettano la selezione delle entità.
 

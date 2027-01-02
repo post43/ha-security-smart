@@ -571,7 +571,7 @@ class SecuritySmart extends HTMLElement{
   super();this.attachShadow({mode:'open'});
   this.shadowRoot.innerHTML=`<style>${css}</style><main><header><div class="line"><button data-act="menu" aria-label="Menu">☰</button><b>Security Smart</b></div><div><button data-act="refresh">Aggiorna</button> <a href="/config/integrations/integration/security_smart">Configura</a></div></header>
   <div class="hero"><security-smart-console></security-smart-console><section id="overview" aria-label="Stato sensori"></section><div class="box" id="memory" hidden></div></div>
-  <p id="notice" role="status"></p><div id="live" class="box" hidden></div><div id="body"></div><div id="sensors" hidden></div><div id="lan" hidden></div><div id="radio" hidden></div><div id="learning" hidden><div id="learnControls"></div><p role="status" class="warm" id="learnStatus"></p><div id="draft"></div><div id="learnRows"></div></div><div id="plan" hidden></div><div id="editor" hidden></div></main>`;
+  <p id="notice" role="status"></p><div id="live" class="box" hidden></div><div id="body"></div><div id="rules" hidden></div><div id="sensors" hidden></div><div id="lan" hidden></div><div id="radio" hidden></div><div id="learning" hidden><div id="learnControls"></div><p role="status" class="warm" id="learnStatus"></p><div id="draft"></div><div id="learnRows"></div></div><div id="plan" hidden></div><div id="editor" hidden></div></main>`;
   this.el=id=>this.shadowRoot.querySelector('#'+id);
   this.card=this.shadowRoot.querySelector('security-smart-console');
   this.card.setConfig?.({title:'Centrale',show_zones:false,diagnostics:false});
@@ -588,7 +588,7 @@ class SecuritySmart extends HTMLElement{
   try{
    const data=await this.h.callWS({type:'security_smart/dashboard'});
    if(this.request!==request)return;
-   if(this.data.zone_names!==data.zone_names&&!this.dirty)this.editing=false;if(this.data.revision!==data.revision&&!this.dirty)this.planning=false;if(this.data.revision!==data.revision&&!this.dirty)this.sensorReady=false;
+   if(this.data.zone_names!==data.zone_names&&!this.dirty)this.editing=false;if(this.data.revision!==data.revision&&!this.dirty)this.planning=false;if(this.data.revision!==data.revision&&!this.dirty){this.sensorReady=false;this.ruleReady=false}
    if(this.stream&&data.devices&&!data.devices.includes(this.stream))this.live(null);
    if(this.data.devices&&JSON.stringify(data.devices)!==JSON.stringify(this.data.devices))this.card.load?.();
    this.data=data;this.error='';this.paint();
@@ -607,6 +607,52 @@ class SecuritySmart extends HTMLElement{
   return {id,domain,auto,name:meta.name||attr.friendly_name||id,room:meta.room||this.h.areas?.[area]?.name||'',
    role:meta.role&&meta.role!=='automatic'?meta.role:auto,meta,
    suggested:auto!=='other'||domain==='lock'||['safety','vibration','moisture'].includes(type)}
+ }
+ rulePage(){
+  const box=this.el('rules');
+  box.hidden=this.tab!=='Regole';
+  if(box.hidden||!this.data.devices||this.ruleReady)return;
+  this.ruleReady=true;this.ruleRevision=this.data.revision;
+  const rules=this.data.hybrid||{};
+  this.ruleIds=this.data.devices.filter(id=>rules[id]||['access','motion'].includes(this.sensorInfo(id).auto));
+  box.innerHTML=`<article><h2>Regole di intrusione</h2>
+   <p>Seleziona le modalità della G30 in cui monitorare ogni sensore. Una nuova apertura o un movimento genera un evento solo al passaggio da inattivo ad attivo.</p>
+   <p>Prova scrive solo nel Registro. Allarme locale pubblica anche l’evento security_smart_intrusion per le automazioni di Home Assistant. La G30 e le sirene non ricevono comandi dalla regola.</p>
+   <small>Notifiche · ${esc(this.data.plan?.target||'Configura il destinatario in Profili')} · Un avviso per ogni nuova rilevazione selezionata.</small></article>
+   <div class="grid">${this.ruleIds.map((id,i)=>{
+    const d=this.sensorInfo(id),rule=rules[id],ok=['access','motion'].includes(d.auto);
+    return `<article><b>${esc(d.name)}</b><small>${esc(d.room)} · ${esc(id)}</small>
+     ${!ok||missing(this.h.states[id])?'<p class="warm">Sensore senza dati o tipo non compatibile</p>':''}
+     <label>Azione <select id="ra${i}">${[['off','Escluso'],['test','Prova'],['alarm','Allarme locale']].map(([k,t])=>`<option value="${k}" ${k===(rule?.action||'off')?'selected':''}>${t}</option>`).join('')}</select></label>
+     ${[['armed_away','Totale'],['armed_home','Parziale'],['armed_night','Notte']].map(([k,t])=>`<label class="pick"><input type="checkbox" id="r${i}${k}" ${rule?.modes.includes(k)?'checked':''}>${t}</label>`).join('')}
+     <label class="pick"><input type="checkbox" id="rp${i}" ${rule?.push?'checked':''}>Notifica su telefono</label></article>`
+   }).join('')||'<p>Aggiungi un contatto o un sensore di movimento in Sensori.</p>'}</div>
+   <div class="line"><button data-act="rule-preview">Simula rilevazioni</button><button data-act="rule-reset">Annulla</button><button class="save" data-act="rule-save">Salva regole</button></div><p role="status" id="ruleStatus"></p>`;
+  box.onchange=()=>{this.dirty=true;this.el('ruleStatus').textContent='Modifiche da salvare'}
+ }
+ async ruleAction(act){
+  if(act==='rule-reset'){this.dirty=false;this.ruleReady=false;this.rulePage();return}
+  const out=this.el('ruleStatus'),rules={},summary=[];
+  for(const [i,id] of this.ruleIds.entries()){
+   const action=this.el('ra'+i).value;
+   if(action==='off')continue;
+   const modes=['armed_away','armed_home','armed_night'].filter(k=>this.el('r'+i+k).checked);
+   const push=this.el('rp'+i).checked,name=this.sensorInfo(id).name;
+   if(!modes.length){out.textContent=name+' · Seleziona almeno una modalità';return}
+   if(push&&(action!=='alarm'||!this.data.plan?.target)){out.textContent=name+' · La notifica richiede Allarme locale e un destinatario in Profili';return}
+   rules[id]={action,modes,push};
+   summary.push(name+' · '+modes.map(k=>labels[k]).join(', ')+' · '+(action==='test'?'solo registro':'allarme locale')+(push?' e notifica':''))
+  }
+  const report=summary.join(' / ')||'Nessuna regola abilitata';
+  if(act==='rule-preview'){out.textContent='Simulazione senza invio · '+report;return}
+  if(!confirm('Sostituire le regole di intrusione? Le modifiche valgono anche a centrale inserita. '+report))return;
+  this.sensorBusy=true;
+  try{
+   const result=await this.h.callWS({type:'security_smart/hybrid',panel:this.cfg.panel,revision:this.ruleRevision,rules});
+   this.request=null;this.data.hybrid=rules;this.data.revision=this.ruleRevision=result.revision;
+   this.dirty=false;this.card.load?.();out.textContent='Regole salvate · '+report;await this.load()
+  }catch(e){out.textContent=e.code==='conflict'?'Configurazione cambiata. Aggiorna e annulla la bozza.':'Salvataggio non riuscito. Controlla sensori e destinatario.'}
+  finally{this.sensorBusy=false}
  }
  sensorPage(){
   const box=this.el('sensors');
@@ -652,7 +698,9 @@ class SecuritySmart extends HTMLElement{
   if(fireClasses.includes(attr.device_class)){
    notes.push('Evento antincendio nel registro.',plan.target?'Notifica configurata.':'Nessun destinatario configurato.')
   }else if(id.startsWith('binary_sensor.')){
-   notes.push('Rilevazione nella plancia. Nessun allarme automatico sulla G30.');
+   const rule=this.data.hybrid?.[id];
+   notes.push('Rilevazione nella plancia. Nessun comando alla G30.');
+   if(rule&&['access','motion'].includes(this.sensorInfo(id).auto))notes.push(rule.modes.map(k=>labels[k]).join(', ')+' · '+(rule.action==='test'?'solo registro':'allarme locale')+(rule.push&&plan.target?' e notifica':''));
    const zones=(plan.links||[]).filter(l=>l.sensors.includes(id)).map(l=>l.zone);
    const profiles=(plan.profiles||[]).filter(p=>p.zones.some(z=>zones.includes(z))).map(p=>p.name);
    if(profiles.length)notes.push('Controlli aggiuntivi dei profili interessati: '+profiles.join(', '));
@@ -690,6 +738,7 @@ class SecuritySmart extends HTMLElement{
  async action(b){
   const {act,tab,filter}=b.dataset;
   if(this.sensorBusy)return;
+  if(act?.startsWith('rule-'))return this.ruleAction(act);
   if(act==='refresh'&&this.tab==='Sensori'&&!this.dirty)this.sensorReady=false;
   if(act?.startsWith('sensor-'))return this.sensorAction(act,b.dataset.id);
   if(act==='diagnostics'){
@@ -758,7 +807,7 @@ class SecuritySmart extends HTMLElement{
    if(this.dirty&&!confirm('Abbandonare le modifiche?'))return;this.dirty=false;this.planning=false;
    if(tab!=='Zone'){this.dirty=false;this.editing=false}
    if(this.tab==='Apprendimento'){this.clearDraft();this.guide=null}
-   this.sensorReady=false;this.sensorDraft=null;
+   this.ruleReady=false;this.sensorReady=false;this.sensorDraft=null;
    this.tab=tab||'Impianto';this.filter=filter||'Tutte';this.paint();
    if(this.tab==='Radio G30')this.radio();
    if(this.tab==='Apprendimento')this.observe();
@@ -820,7 +869,8 @@ class SecuritySmart extends HTMLElement{
   const openCount=contacts.length>unknown.length?String(opened.length):'—';
   const other=active.filter(d=>!opened.includes(d));
   const namesOf=list=>list.map(d=>esc(d.name)).join(' · ');
-  const overview=`<article class="${opened.length?'alert':unknown.length?'warn':''}">
+  const recent=this.data.rows.find(r=>r.kind==='hybrid'&&r.value==='alarm');
+  const overview=`${recent?`<article class="alert"><b>Ultimo allarme locale</b><p>${esc(recent.name||recent.entity)}</p><small>${esc(new Date(recent.time).toLocaleString('it-IT'))} · Evento registrato</small></article>`:''}<article class="${opened.length?'alert':unknown.length?'warn':''}">
    <div class="line"><b>Accessi</b><strong>${openCount==='—'?'Da verificare':openCount+(openCount==='1'?' aperto':' aperti')}</strong></div>
    ${opened.length?`<p>${namesOf(opened)}</p>`:''}
    ${unknown.length?`<p class="warm">Stato sconosciuto · ${namesOf(unknown)}</p>`:''}
@@ -829,7 +879,7 @@ class SecuritySmart extends HTMLElement{
    <article class="${lost.length?'warn':''}"><div class="line"><b>Periferiche senza dati</b><strong>${lost.length}</strong></div>
    ${lost.length?`<p>${namesOf(lost.slice(0,5))}${lost.length>5?' e altre '+(lost.length-5):''}</p>`:'<small>Nessuna indisponibilità segnalata</small>'}</article>`;
   if(this.lastOverview!==overview){this.lastOverview=overview;this.el('overview').innerHTML=overview}
-  const tabs=['Impianto','Sensori','Ambienti','Zone','Profili','Registro','Video','Antincendio'];
+  const tabs=['Impianto','Sensori','Ambienti','Regole','Zone','Profili','Registro','Video','Antincendio'];
   const filters=['Tutte','Aperti',...new Set(data.map(d=>d.group)),'Senza dati','Da verificare'];
   const rows=data.filter(d=>this.filter==='Tutte'||(this.filter==='Aperti'&&opened.includes(d))||this.filter===d.group||(this.filter==='Senza dati'&&d.level==='warn')||(this.filter==='Da verificare'&&d.level)).sort((a,b)=>Number(!!b.level)-Number(!!a.level));
   const tag=(k,t,selected)=>`<button data-${k}="${esc(t)}" aria-pressed="${selected===t}">${esc(t)}</button>`;
@@ -840,7 +890,7 @@ class SecuritySmart extends HTMLElement{
   if(this.tab==='Ambienti')content=[...new Set(data.map(d=>d.room))].sort((a,b)=>a.localeCompare(b,'it')).map(room=>`<article><h2>${esc(room||'Senza ambiente')}</h2>${data.filter(d=>d.room===room).map(line).join('')}</article>`).join('')||'<p>Aggiungi le periferiche dalla scheda Sensori.</p>';
   if(this.tab==='Registro')content=`<h2>Eventi recenti</h2>${this.diagnostics?'<p class="muted">Dettagli tecnici inclusi</p>':''}${this.diagnostics?'<p class="muted">Monitor passivo della cache Tuya anche a centrale inserita. Gli orari indicano quando Home Assistant ha rilevato la variazione. Le zone proposte per orario sono ipotesi. La centrale può ripetere lo stesso messaggio senza aggiornare la memoria.</p>':'<p>Gli orari indicano quando Home Assistant ha rilevato gli eventi.</p>'}<div class="box">${this.data.rows.filter(r=>this.diagnostics||r.kind!=='passive').map(r=>{
    const time=new Date(r.time).toLocaleString('it-IT');
-   const name=r.kind==='passive'?'DP '+r.dp+' · '+r.before+' → '+r.value:r.kind==='notice'?(this.diagnostics?'DP 101 · Notifica aggiornata':'Notifica della centrale'):['schedule','push'].includes(r.kind)?r.value:r.kind==='rf'?'Memoria RF aggiornata':r.kind==='fire'?describe(r.entity).name+' · '+(r.value==='on'?'Rilevazione':'Rientro'):'Centrale · '+(labels[r.value]||r.value);
+   const name=r.kind==='hybrid'?(r.value==='test'?'Prova · ':'Allarme locale · ')+(r.name||r.entity):r.kind==='passive'?'DP '+r.dp+' · '+r.before+' → '+r.value:r.kind==='notice'?(this.diagnostics?'DP 101 · Notifica aggiornata':'Notifica della centrale'):['schedule','push'].includes(r.kind)?r.value:r.kind==='rf'?'Memoria RF aggiornata':r.kind==='fire'?describe(r.entity).name+' · '+(r.value==='on'?'Rilevazione':'Rientro'):'Centrale · '+(labels[r.value]||r.value);
    const zoneDetail=r.ambiguous?'Segnalazioni multiple':r.zone?(r.kind==='rf'?'Zona ':'Possibile zona ')+r.zone+' '+(r.name||''):r.value==='triggered'?'Zona non identificata':'';
    const detail=[zoneDetail,r.mode?(labels[r.mode]||r.mode):'',this.diagnostics&&r.since_arm!=null?r.since_arm+' s dopo il cambio di modalità':''].filter(Boolean).join(' · ');
    return `<div class="line"><time>${esc(time)}</time><span>${esc(name)}</span><b>${esc(detail)}</b></div>`}).join('')||'Nessun evento registrato da questa versione.'}</div>`;
@@ -856,7 +906,7 @@ class SecuritySmart extends HTMLElement{
     const danger=ds.some(d=>fireClasses.includes(d.dc)&&d.level==='alert');
     return `<article class="${danger?'alert':ds.some(d=>d.level==='warn')?'warn':''}"><b>${esc(lead.name)}</b>${live&&movement?'<p class="warm">Video disponibile · movimento senza dati</p>':''}${video?ds.filter(d=>d.id.startsWith('camera.')&&devices.includes(d.id)).map(d=>`<button data-act="live" data-id="${esc(d.id)}" ${d.level==='warn'?'disabled':''}>▶ Diretta · ${esc(d.name)}</button>`).join(''):''}${ds.map(line).join('')}</article>`}).join('')||'Nessun dispositivo associato.'}</div>`;
   }
-  this.sensorPage();
+  this.rulePage();this.sensorPage();
   this.lanForm();
   this.el('radio').hidden=this.tab!=='Radio G30';
   this.el('learning').hidden=this.tab!=='Apprendimento';
