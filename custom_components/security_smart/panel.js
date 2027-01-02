@@ -1,7 +1,7 @@
 /* Security Smart Card 0.16.0 */
 {
 const names={away:'Totale',home:'Parziale',night:'Notte',disarm:'Disinserisci'};
-const states={armed_away:'Totale',armed_home:'Parziale',armed_night:'Notte',pending:'In attesa',arming:'Inserimento',disarming:'Disinserimento',disarmed:'Disinserito',triggered:'Allarme in corso',unavailable:'Non disponibile',unknown:'Sconosciuto'};
+const states={armed_away:'Totale',armed_home:'Parziale',armed_night:'Notte',armed_vacation:'Vacanza',armed_custom_bypass:'Personalizzato',pending:'In attesa',arming:'Inserimento',disarming:'Disinserimento',disarmed:'Disinserito',triggered:'Allarme in corso',unavailable:'Non disponibile',unknown:'Sconosciuto'};
 const safe=x=>String(x??'').replace(/[<>&"']/g,t=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[t]));
 const problems={busy:'Operazione in corso',blocked:'Verifica i sensori del profilo',state:'Stato cambiato o profilo non supportato',disabled:'Comandi disattivati',limited:'Troppi tentativi. Attendi 5 minuti.',invalid_pin:'PIN errato',native_code:'Usa il pannello nativo per il codice della centrale',service:'Errore della centrale. Verifica lo stato.'};
 
@@ -133,6 +133,10 @@ class SmartCard extends HTMLElement {
       const closed=p.checks.every(id=>all[id]?.state==='off');
       return btn('profile:'+i,p.name+' · '+names[p.mode]+(p.enabled?' · '+p.time:'')+(closed?'':' · verifica sensori'),!!(this.sending||this.pending||!closed));
     }).join('');
+    const armed=state.startsWith('armed_');
+    const tone=state==='triggered'?'danger':armed?'armed':state==='disarmed'?'idle':'fault';
+    const title=armed?'Inserito · '+(states[state]||'Altra modalità'):states[state]||'Stato sconosciuto';
+    const symbol=armed?'M8 12l3 3 6-7':state==='disarmed'?'M9 12h6':'M12 7v5m0 4v.2';
     const html=`<style>
     :host{display:block;color:var(--primary-text-color,#17314a);font:14px system-ui}
     ha-card{display:block;padding:16px;border-radius:18px;background:var(--card-background-color,#fff)}
@@ -153,8 +157,17 @@ class SmartCard extends HTMLElement {
     .fire{padding:10px;border-radius:12px}input{border-color:#74c6ff}input::placeholder{color:#a1b6ca}
     .compact{padding:11px}.compact .hero{margin:8px 0;padding:9px}.compact strong{font-size:20px}.compact footer{margin-top:7px}
     [role=status]:empty{display:none}strong{font-variant-numeric:tabular-nums}
+    .signal{display:flex;align-items:center;gap:16px;margin:12px 0 18px;padding:20px;border-radius:16px;--accent:#ffc57c;background:linear-gradient(115deg,color-mix(in srgb,var(--accent) 12%,transparent),#ffffff04);border:1px solid color-mix(in srgb,var(--accent) 30%,transparent)}
+    .signal.armed{--accent:#58ecd1}.signal.idle{--accent:#a9cbff}.signal.danger{--accent:#ffadb9;background:#72192c}
+    .signal svg{width:clamp(38px,6vw,68px);color:var(--accent);flex:none}.signal strong{font-size:clamp(22px,3vw,34px);line-height:1.15;color:var(--accent)}
+    .signal div{min-width:0;overflow-wrap:anywhere}.signal small{font-size:13px}
+    .keys button{min-height:50px;font-weight:600}button[data-k=disarm]{background:#e2ecfc;color:#10243a;font-weight:700;min-height:48px}
+    @media(max-width:500px){.signal{padding:14px 10px;gap:10px}}
     </style><ha-card class="${compact?'compact':''}"><div class="row"><b>${safe(this.opts.title||'Security Smart')}</b>${!this.mode?btn('refresh','Aggiorna',this.sending):''}</div>
-    ${cfg?`<div class="hero ${state==='triggered'?'danger':['unknown','unavailable'].includes(state)?'fault':''}"><small>${safe(panel?.attributes.friendly_name||cfg.panel)}</small><strong>${safe(states[state]||state)}</strong><small>${cfg.devices.length} periferiche · ${cfg.devices.filter(id=>!all[id]||['unknown','unavailable'].includes(all[id].state)).length} senza dati</small></div>
+    ${cfg?`<div class="signal ${tone}" role="${tone==='danger'?'alert':'status'}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 3 5v6q0 7 9 11 9-4 9-11V5Z"/><path d="${symbol}"/></svg>
+    <div><small>${safe(panel?.attributes.friendly_name||cfg.panel)}</small><strong>${safe(title)}</strong>
+    <small>${safe((tone==='fault'?'Verifica lo stato della centrale':tone==='danger'?'Allarme segnalato dalla centrale':controls?'Comandi protetti da PIN':'Sola lettura'))}</small></div></div>
     ${fire.length?'<p class="fire" role="alert">Rilevazione attiva · '+fire.map(id=>safe(all[id].attributes.friendly_name||id)).join(', ')+'</p>':''}
     ${this.mode?`<b>Conferma · ${safe(this.profileChoice?.name||names[this.mode])}</b><input type="password" aria-label="PIN Security Smart" inputmode="numeric" required pattern="[0-9]{6,12}" maxlength="12" autocomplete="off" placeholder="PIN"><div class="keys">${[1,2,3,4,5,6,7,8,9].map(n=>btn(n,n)).join('')}${btn('back','⌫')}${btn(0,0)}${btn('cancel','Esci')}</div><div class="row">${btn('cancel','Annulla')}${btn('send','Conferma')}</div>`:
     controls?`<div class="row">${modes.map(m=>btn(m,names[m],!!(this.sending||(this.pending&&m!=='disarm')||blocked(m).length))).join('')}</div>${modes.map(m=>blocked(m).length?`<p>${names[m]} · controlla ${blocked(m).map(id=>safe(all[id]?.attributes.friendly_name||id)).join(', ')}</p>`:'').join('')}`:'<small>Sola lettura</small>'}
@@ -193,7 +206,7 @@ header,.line,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,.
 header{margin-bottom:20px}header b{font-size:18px}button,a,input,select{border:1px solid var(--line);border-radius:12px;padding:10px 14px;color:inherit;background:#132438;font:inherit;min-height:44px;cursor:pointer;text-decoration:none}
 button:hover,a:hover{border-color:var(--sky)}button:focus-visible,input:focus-visible{outline:2px solid var(--sky)}
 button[aria-pressed=true],button.save{background:var(--mint);color:#092139;font-weight:650}button:disabled{opacity:.55}
-.hero:has(#memory[hidden]){grid-template-columns:1fr}#memory[hidden]{display:none}.hero,.grid,.metrics{display:grid;gap:13px}.hero{grid-template-columns:1.1fr 1fr}.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr))}
+security-smart-console{min-width:0}#memory{grid-column:1/-1}#overview{min-width:0;display:grid;align-content:start;gap:10px}#overview article{padding:14px 18px}#overview p{margin:4px 0;overflow-wrap:anywhere}#overview b{margin:0}nav[aria-label="Strumenti tecnici"] button[data-act]{flex:0 1 auto;font-size:13px;background:transparent;color:var(--muted)}#memory[hidden]{display:none}.hero,.grid,.metrics{display:grid;gap:13px}.hero{grid-template-columns:1.1fr 1fr}.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr))}
 .metrics{grid-template-columns:repeat(3,1fr);margin:16px 0}.metrics button{text-align:left;padding:14px;background:#102033}
 .metrics strong{display:block;font-size:25px;font-variant-numeric:tabular-nums}article,.box{background:linear-gradient(130deg,#14263a,#101c2c);border-radius:18px;border:1px solid var(--line);padding:17px;overflow-wrap:anywhere;min-width:0}
 article b{display:block;margin:4px 0;font-size:16px}.warm,.warn strong{color:var(--amber)}.alert strong,.red{color:#ff97a8}.alert{border-color:#cd6077}.warn{border-color:#906443}
@@ -555,7 +568,7 @@ class SecuritySmart extends HTMLElement{
  constructor(){
   super();this.attachShadow({mode:'open'});
   this.shadowRoot.innerHTML=`<style>${css}</style><main><header><div class="line"><button data-act="menu" aria-label="Menu">☰</button><b>Security Smart</b></div><div><button data-act="refresh">Aggiorna</button> <a href="/config/integrations/integration/security_smart">Configura</a></div></header>
-  <div class="hero"><security-smart-console></security-smart-console><div class="box" id="memory" hidden></div></div>
+  <div class="hero"><security-smart-console></security-smart-console><section id="overview" aria-label="Stato sensori"></section><div class="box" id="memory" hidden></div></div>
   <p id="notice" role="status"></p><div id="live" class="box" hidden></div><div id="body"></div><div id="lan" hidden></div><div id="radio" hidden></div><div id="learning" hidden><div id="learnControls"></div><p role="status" class="warm" id="learnStatus"></p><div id="draft"></div><div id="learnRows"></div></div><div id="plan" hidden></div><div id="editor" hidden></div></main>`;
   this.el=id=>this.shadowRoot.querySelector('#'+id);
   this.card=this.shadowRoot.querySelector('security-smart-console');
@@ -693,15 +706,30 @@ class SecuritySmart extends HTMLElement{
   this.el('memory').innerHTML=`<small>MEMORIA G30 · ULTIMI MESSAGGI</small><h2>DP 26 · Allarme memorizzato</h2>${msg(a)}<p><strong>Zona ${esc(a?.attributes.zona||'—')} ${esc(a?.attributes.nome_zona)}</strong></p><div class="line"><span>DP 101 · Notifica</span>${msg(note)}</div><small>La memoria può riferirsi a eventi precedenti.</small>`;
   const describe=id=>{
    const s=states[id],dc=s?.attributes.device_class;
-   const group=id.startsWith('camera.')?'Video':fireClasses.includes(dc)?'Antincendio':['door','window','opening','motion','occupancy'].includes(dc)?'Accessi':'Altro';
+   const group=id.startsWith('camera.')?'Video':fireClasses.includes(dc)?'Antincendio':['door','window','opening','garage_door','motion','occupancy'].includes(dc)?'Accessi':'Altro';
    const level=missing(s)?'warn':s.state==='on'&&id.startsWith('binary_sensor.')?'alert':'';
    const text=!s?'Non disponibile':this.h.formatEntityState?.(s)||labels[s.state]||s.state;
    return {id,name:s?.attributes.friendly_name||id,group,text,level,dc};
   };
   const data=devices.map(describe),lost=data.filter(d=>d.level==='warn'),active=data.filter(d=>d.level==='alert');
+  const contacts=data.filter(d=>d.id.startsWith('binary_sensor.')&&['door','window','opening','garage_door'].includes(d.dc));
+  const opened=contacts.filter(d=>states[d.id]?.state==='on');
+  const unknown=contacts.filter(d=>!['on','off'].includes(states[d.id]?.state));
+  const openCount=contacts.length>unknown.length?String(opened.length):'—';
+  const other=active.filter(d=>!opened.includes(d));
+  const namesOf=list=>list.map(d=>esc(d.name)).join(' · ');
+  const overview=`<article class="${opened.length?'alert':unknown.length?'warn':''}">
+   <div class="line"><b>Accessi</b><strong>${openCount==='—'?'Da verificare':openCount+(openCount==='1'?' aperto':' aperti')}</strong></div>
+   ${opened.length?`<p>${namesOf(opened)}</p>`:''}
+   ${unknown.length?`<p class="warm">Stato sconosciuto · ${namesOf(unknown)}</p>`:''}
+   <small>${contacts.length?('Contatti con stato noto · '+(contacts.length-unknown.length)+' su '+contacts.length):'Nessun contatto porta o finestra configurato'} · Esclusi gli eventi radio memorizzati</small></article>
+   ${other.length?`<article class="alert"><b>Rilevazioni attive</b><p>${namesOf(other)}</p></article>`:''}
+   <article class="${lost.length?'warn':''}"><div class="line"><b>Periferiche senza dati</b><strong>${lost.length}</strong></div>
+   ${lost.length?`<p>${namesOf(lost.slice(0,5))}${lost.length>5?' e altre '+(lost.length-5):''}</p>`:'<small>Nessuna indisponibilità segnalata</small>'}</article>`;
+  if(this.lastOverview!==overview){this.lastOverview=overview;this.el('overview').innerHTML=overview}
   const tabs=['Impianto','Zone','Profili','Registro','Video','Antincendio'];
-  const filters=['Tutte',...new Set(data.map(d=>d.group)),'Senza dati','Da verificare'];
-  const rows=data.filter(d=>this.filter==='Tutte'||this.filter===d.group||(this.filter==='Senza dati'&&d.level==='warn')||(this.filter==='Da verificare'&&d.level));
+  const filters=['Tutte','Aperti',...new Set(data.map(d=>d.group)),'Senza dati','Da verificare'];
+  const rows=data.filter(d=>this.filter==='Tutte'||(this.filter==='Aperti'&&opened.includes(d))||this.filter===d.group||(this.filter==='Senza dati'&&d.level==='warn')||(this.filter==='Da verificare'&&d.level)).sort((a,b)=>Number(!!b.level)-Number(!!a.level));
   const tag=(k,t,selected)=>`<button data-${k}="${esc(t)}" aria-pressed="${selected===t}">${esc(t)}</button>`;
   const tile=d=>`<article class="${d.level}"><small>${d.group}</small><b>${esc(d.name)}</b><strong>${esc(d.text)}</strong>${this.diagnostics?'<small>'+esc(d.id)+'</small>':''}</article>`;
   const line=d=>`<div class="line ${d.level}"><span>${esc(d.name)}${this.diagnostics?'<small>'+esc(d.id)+'</small>':''}</span><strong>${esc(d.text)}</strong></div>`;
@@ -730,7 +758,7 @@ class SecuritySmart extends HTMLElement{
   this.el('learning').hidden=this.tab!=='Apprendimento';
   this.planEditor();
   this.el('notice').textContent=this.error||'';
-  const html=`<div class="metrics"><button data-filter="Tutte"><strong>${data.length}</strong>Periferiche</button><button data-filter="Senza dati"><strong class="warm">${lost.length}</strong>Senza dati</button><button data-filter="Da verificare"><strong>${active.length+lost.length}</strong>Da verificare</button></div>
+  const html=`<div class="metrics"><button data-filter="Tutte"><strong>${data.length}</strong>Periferiche</button><button data-filter="Aperti"><strong class="warm">${openCount}</strong>Accessi aperti</button><button data-filter="Da verificare"><strong>${active.length+lost.length}</strong>Da verificare</button></div>
   <nav>${tabs.map(t=>tag('tab',t,this.tab)).join('')}</nav>
   <nav aria-label="Strumenti tecnici"><button data-act="diagnostics" aria-expanded="${!!this.diagnostics}">${this.diagnostics?'Nascondi diagnostica':'Diagnostica'}</button>
   ${this.diagnostics?['Radio G30','LAN G30','Apprendimento'].map(t=>tag('tab',t,this.tab)).join(''):''}</nav>${content}`;
