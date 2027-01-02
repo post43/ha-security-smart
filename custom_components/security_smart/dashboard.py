@@ -39,6 +39,44 @@ async def start(hass, entry, cfg):
             log.append("push","Notifica allarme locale non inviata")
             save()
 
+    from .hybrid import commands
+    owned={}
+
+    def report(text):
+        log.append("output",text)
+        save()
+
+    async def stop_siren(eid,token):
+        if owned.get(eid)!=token:
+            return
+        owned.pop(eid,None)
+        try:
+            await hass.services.async_call("siren","turn_off",{"entity_id":eid},blocking=True)
+            report("Richiesta di arresto · "+eid)
+        except Exception:
+            report("Arresto non confermato · "+eid)
+
+    async def run_output(current,mode,domain,service,data):
+        state=hass.states.get(panel)
+        eid=data.get("entity_id",service)
+        if not state or state.state!=mode or hass.data.get(KEY) is not current or not hass.is_running:
+            return report("Azione annullata · "+eid)
+        if eid not in output_choices(hass,current)[domain]:
+            return report("Destinazione non disponibile · "+eid)
+        device=hass.states.get(eid) if domain!="notify" else None
+        if domain!="notify" and (not device or device.state in BAD):
+            return report("Entità senza dati · "+eid)
+        if domain=="siren":
+            if device.state!="off" or owned.get(eid,0)>monotonic():
+                return report("Sirena occupata · "+eid)
+            token=monotonic()+data["duration"]
+            owned[eid]=token
+        try:
+            await hass.services.async_call(domain,service,data,blocking=True)
+            report("Richiesta eseguita · "+eid)
+        except Exception:
+            report("Richiesta non confermata · "+eid)
+
     def process(source=None):
         current=hass.data.get(KEY)
         if not current or not hass.is_running:
@@ -57,6 +95,8 @@ async def start(hass, entry, cfg):
             row=log.append("hybrid",action,entity=ids[0],sources=ids,name=name,mode=mode,
                            simulation=rules[ids[0]]["action"]=="test")
             save()
+            for domain,service,data in commands(rules[ids[0]],action,name):
+                hass.async_create_task(run_output(current,mode,domain,service,data))
             if action=="alarm":
                 hass.bus.async_fire("security_smart_intrusion",dict(row))
                 target=plan(current)["target"]
@@ -65,6 +105,9 @@ async def start(hass, entry, cfg):
 
     @callback
     def tick(_):
+        for eid,deadline in list(owned.items()):
+            if monotonic()>=deadline:
+                owned.pop(eid,None)
         if engine.pending:
             process()
 
@@ -75,6 +118,10 @@ async def start(hass, entry, cfg):
         old, new = event.data.get("old_state"), event.data.get("new_state")
         before, after = old.state if old else None, new.state if new else None
         if event.data["entity_id"] == panel:
+            if after=="disarmed":
+                for eid,deadline in list(owned.items()):
+                    if deadline>monotonic():
+                        hass.async_create_task(stop_siren(eid,deadline))
             engine.transition(after,monotonic(),before not in BAD)
             if log.transition(before,after,monotonic()):
                 save()
@@ -162,7 +209,7 @@ async def dashboard(hass,connection,msg):
     from .discovery import references
     from .radio import inventory
     _, log,_=hass.data[DASH]
-    connection.send_result(msg["id"],dict(rows=log.rows,hybrid=cfg.get("hybrid",{}),devices=cfg["devices"],catalog=cfg.get("catalog",{}),dependencies=references(cfg,inventory(hass)),plan=plan(cfg),revision=cfg.get("revision",""),targets=targets(hass),groups=groups(hass,cfg["devices"]),
+    connection.send_result(msg["id"],dict(rows=log.rows,outputs=output_choices(hass,cfg),hybrid=cfg.get("hybrid",{}),devices=cfg["devices"],catalog=cfg.get("catalog",{}),dependencies=references(cfg,inventory(hass)),plan=plan(cfg),revision=cfg.get("revision",""),targets=targets(hass),groups=groups(hass,cfg["devices"]),
         zone_names=cfg.get("zone_names",""),panel=cfg["panel"]))
 
 
@@ -256,11 +303,11 @@ async def save_hybrid(hass,connection,msg):
         return connection.send_error(msg["id"],"conflict","Configurazione cambiata")
     classes={eid:s.attributes.get("device_class") for eid in cfg["devices"] if (s:=hass.states.get(eid))}
     try:
-        validate(msg["rules"],cfg["devices"],classes,plan(cfg)["target"],cfg.get("hybrid",{}))
+        validate(msg["rules"],cfg["devices"],classes,plan(cfg)["target"],cfg.get("hybrid",{}),output_choices(hass,cfg))
     except ValueError:
         return connection.send_error(msg["id"],"invalid","Verifica sensori e destinatario")
     previous=cfg.get("hybrid",{})
-    if msg.get("format")!=21 and any(set(r)-{"modes","action","push"} for r in previous.values()):
+    if msg.get("format")!=22 and any(set(r)-{"modes","action","push"} for r in previous.values()):
         return connection.send_error(msg["id"],"conflict","Aggiorna la plancia")
     engine=hass.data[DASH+"_engine"]
     for eid in set(previous)|set(msg["rules"]):
@@ -273,3 +320,18 @@ async def save_hybrid(hass,connection,msg):
     hass.config_entries.async_update_entry(entry,options=updated)
     hass.data[KEY]=entry.options
     connection.send_result(msg["id"],{"revision":updated["revision"]})
+
+
+def output_choices(hass,cfg):
+    from homeassistant.components.siren import SirenEntityFeature
+    from .automation import targets
+    required=int(SirenEntityFeature.TURN_ON | SirenEntityFeature.TURN_OFF | SirenEntityFeature.DURATION)
+    sirens=[]
+    for eid in cfg["devices"]:
+        if not eid.startswith("siren."):
+            continue
+        state=hass.states.get(eid)
+        if state and (state.attributes.get("supported_features",0) or 0)&required==required:
+            sirens.append(eid)
+    return {"siren":sirens,"light":sorted(hass.states.async_entity_ids("light")),
+            "script":sorted(hass.states.async_entity_ids("script")),"notify":targets(hass)}

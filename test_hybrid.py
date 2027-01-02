@@ -69,3 +69,21 @@ assert hit(110)==[]
 engine.transition("armed_away",120,False)
 rules={eid:dict(action="test",exit=120)}
 assert hit(121,eid)==[("test",[eid])]
+
+from hybrid import commands,validate_outputs
+choices={"siren":["siren.demo"],"script":["script.demo"],"light":["light.demo"],"notify":["mobile_app_demo"]}
+out=dict(siren="siren.demo",seconds=15,light="light.demo",notify="mobile_app_demo",script="script.demo",pre_light="light.demo",pre_notify="mobile_app_demo")
+validate_outputs(out,choices,{})
+live=dict(action="alarm",modes=["armed_away"],push=False,pre=True,outputs=out)
+validate({eid:live},[eid],{eid:"motion"},"",{},choices)
+for event in ["test","pre","alarm","expired"]:
+    assert commands(dict(live,action="test"),event,"Test")==[]
+assert commands(live,"expired","Test")==[]
+assert [k[0] for k in commands(live,"pre","Test")]==["notify","light"]
+actions=commands(live,"alarm","Test")
+assert [k[0] for k in actions]==["notify","light","siren","script"]
+assert actions[2][2]==dict(duration=15,entity_id="siren.demo")
+for bad in [dict(out,seconds=0),dict(out,seconds=121),dict(out,seconds=True),dict(out,siren="siren.missing"),dict(out,script="lock.door"),dict(out,service="stop"),{"siren":"siren.demo"}]:
+    try:validate_outputs(bad,choices,{})
+    except ValueError:pass
+    else:raise AssertionError(bad)

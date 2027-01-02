@@ -5,12 +5,12 @@ CLASSES = {"door", "garage_door", "window", "opening", "motion", "occupancy", "p
 MODES = {"armed_away", "armed_home", "armed_night"}
 
 
-def validate(rules, devices, classes, target, previous):
+def validate(rules, devices, classes, target, previous, choices=None):
     if not isinstance(rules, dict) or len(rules)>256:
         raise ValueError
     for eid, rule in rules.items():
         if not (eid in devices and eid.startswith("binary_sensor.") and isinstance(rule, dict)
-                and {"modes","action","push"} <= set(rule) <= {"modes","action","push","entry","exit","cooldown","group","window","until","pre"}):
+                and {"modes","action","push"} <= set(rule) <= {"modes","action","push","entry","exit","cooldown","group","window","until","pre","outputs"}):
             raise ValueError
         for key,limit in (("entry",300),("exit",300),("cooldown",3600),("window",300)):
             n=rule.get(key,0)
@@ -23,6 +23,10 @@ def validate(rules, devices, classes, target, previous):
             raise ValueError
         until=rule.get("until",0)
         if type(until) is not int or until<0 or until>time()+86405:
+            raise ValueError
+        out=rule.get("outputs",{})
+        validate_outputs(out,choices or {},previous.get(eid,{}).get("outputs",{}))
+        if (rule["push"] and "notify" in out) or (not rule.get("pre") and any(k.startswith("pre_") for k in out)):
             raise ValueError
         modes=rule["modes"]
         if not isinstance(modes,list) or not modes or not all(isinstance(m,str) and m in MODES for m in modes):
@@ -39,7 +43,7 @@ def validate(rules, devices, classes, target, previous):
             continue
         peers=[v for v in rules.values() if v.get("group")==r["group"]]
         if len(peers)<2 or any(any(v.get(k,0)!=r.get(k,0) for k in
-            ("action","push","window","entry","exit","cooldown","pre")) or set(v["modes"])!=set(r["modes"]) for v in peers):
+            ("action","push","window","entry","exit","cooldown","pre","outputs")) or set(v["modes"])!=set(r["modes"]) for v in peers):
             raise ValueError
 
 
@@ -110,3 +114,39 @@ class Engine:
             rows.append((rule["action"],ids))
             self.blocked[key]=now+rule.get("cooldown",0)
         return rows
+
+
+def validate_outputs(outputs, choices, previous):
+    if not isinstance(outputs, dict) or set(outputs)-{"pre_notify","pre_light","notify","light","siren","seconds","script"}:
+        raise ValueError
+    for key,value in outputs.items():
+        if key=="seconds":
+            if type(value) is not int or not 1<=value<=120 or not outputs.get("siren"):
+                raise ValueError
+            continue
+        domain=key.removeprefix("pre_")
+        if not isinstance(value,str) or not value or value not in choices.get(domain,()):
+            if previous.get(key)!=value or not isinstance(value,str) or not value:
+                raise ValueError
+    if "siren" in outputs and "seconds" not in outputs:
+        raise ValueError
+
+
+def commands(rule, event, name):
+    """Produce only explicitly selected actions for live rules."""
+    if rule["action"]!="alarm" or event not in ("alarm","pre"):
+        return []
+    out=rule.get("outputs",{})
+    pre=event=="pre"
+    prefix="pre_" if pre else ""
+    tasks=[]
+    if prefix+"notify" in out:
+        tasks.append(("notify",out[prefix+"notify"],{"title":"Security Smart · "+("Preallarme" if pre else "Allarme locale"),"message":name}))
+    if prefix+"light" in out:
+        tasks.append(("light","turn_on",{"entity_id":out[prefix+"light"]}))
+    if not pre:
+        if "siren" in out:
+            tasks.append(("siren","turn_on",{"entity_id":out["siren"],"duration":out["seconds"]}))
+        if "script" in out:
+            tasks.append(("script","turn_on",{"entity_id":out["script"]}))
+    return tasks

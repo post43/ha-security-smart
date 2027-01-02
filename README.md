@@ -1,4 +1,14 @@
-# Security Smart G30 · 0.21.0
+# Security Smart G30 · 0.22.0
+
+## 0.22.0
+
+Nella plancia apri **Regole → Azioni**. Le destinazioni sono facoltative e vuote al primo aggiornamento. **Prova** e **Simula rilevazioni** non inviano comandi. In **Allarme locale** puoi configurare queste azioni.
+
+- Preallarme abilitato → notifica mobile e accensione luce anche prima della conferma o della scadenza del ritardo di ingresso.
+- Allarme → notifica mobile alternativa al destinatario di Profili, luce, sirena con durata da 1 a 120 secondi e avvio di uno script Home Assistant.
+- La sirena deve essere selezionata in Sensori e dichiarare accensione, spegnimento e durata. Il disinserimento richiede lo stop anticipato delle sirene avviate dalla sessione corrente ancora nel periodo previsto. Il timer nativo del dispositivo resta necessario. Verifica fisicamente il comportamento prima di affidarti a una sirena.
+- Le luci restano accese. Gli script possono interagire con altri impianti e proseguire dopo il disinserimento. Verifica le loro azioni prima di selezionarli.
+- Nei gruppi le azioni devono coincidere. Ogni nuova rilevazione valida può ripetere le azioni. Il Registro riporta le richieste e gli errori, senza certificare l’esito fisico o la consegna sul telefono.
 
 ## 0.21.0
 

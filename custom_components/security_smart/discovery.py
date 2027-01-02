@@ -45,6 +45,7 @@ def references(cfg, radio):
             add(eid, "Zona "+link["zone"]+" · Profili")
     for key in cfg.get("hybrid",{}):
         add(key, "Regole di intrusione")
+        add(cfg["hybrid"][key].get("outputs",{}).get("siren"), "Azioni della regola "+key)
     for item in radio:
         add(item.get("local", {}).get("contact"), "Contatto RF "+str(item["serial"])+" · Radio G30")
     return result
