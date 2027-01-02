@@ -19,8 +19,12 @@ async def info(hass, connection, msg):
         connection.send_error(msg["id"], "inactive", "Configurazione grafica assente")
         return
     from .radio import inventory, RADIO
+    from .dashboard import DASH
+    dashboard = hass.data.get(DASH)
+    last_rf = next((r for r in dashboard[1].rows if r["kind"]=="rf"), None) if dashboard else None
     from .discovery import zones
     connection.send_result(msg["id"], {
+        "last_rf":last_rf,
         "lan_probe":hass.data.get(RADIO, {}).get("probe_result"),
         "lan_watch":hass.data.get(RADIO, {}).get("watch", {}),
         "inventory":inventory(hass), "panel": cfg["panel"], "devices":cfg["devices"],

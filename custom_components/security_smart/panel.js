@@ -1,4 +1,4 @@
-/* Security Smart Card 0.15.0 */
+/* Security Smart Card 0.16.0 */
 {
 const names={away:'Totale',home:'Parziale',night:'Notte',disarm:'Disinserisci'};
 const states={armed_away:'Totale',armed_home:'Parziale',armed_night:'Notte',pending:'In attesa',arming:'Inserimento',disarming:'Disinserimento',disarmed:'Disinserito',triggered:'Allarme in corso',unavailable:'Non disponibile',unknown:'Sconosciuto'};
@@ -68,7 +68,7 @@ class SmartCard extends HTMLElement {
       if(ticket!==this.ticket)return;
       if(quiet&&(this.mode||this.sending||this.pending))return;
       this.info=data;if(!quiet)this.note='';
-    }catch{if(ticket!==this.ticket||quiet)return;this.info=null;this.note='Configura Security Smart 0.15.0 in Home Assistant'}
+    }catch{if(ticket!==this.ticket||quiet)return;this.info=null;this.note='Configura Security Smart 0.16.0 in Home Assistant'}
     this.render();
   }
   cancel(){clearTimeout(this.timer);this.mode=null;this.note='';this.render()}
@@ -161,12 +161,13 @@ class SmartCard extends HTMLElement {
     ${controls&&!this.mode&&extras&&this.opts.show_profiles!==false?`<div class="row" style="margin-top:10px">${extras}</div>`:''}
     ${!this.mode&&this.opts.show_zones!==false?`<footer class="row"><small>Memoria RF · ${zone?'zona '+safe(zone):'nessuna zona'}</small>${btn('zones',this.open?'Chiudi zone':'Zone RF')}</footer>
     ${this.open?Object.entries(cfg.zones).map(([z,n])=>`<p>${safe(z)} · ${safe(n)}</p>`).join('')||'<p>Nessuna zona configurata</p>':''}`:''}`:''}
+    ${cfg?.last_rf&&!this.mode&&this.opts.show_zones!==false?`<p><b>Ultimo evento RF registrato · Zona ${safe(cfg.last_rf.zone)}</b> ${safe(cfg.last_rf.name)}<br><small>${safe(new Date(cfg.last_rf.time).toLocaleString('it-IT'))}${cfg.last_rf.mode?' · '+safe(states[cfg.last_rf.mode]||cfg.last_rf.mode):''}${cfg.last_rf.since_arm!=null?' · '+safe(cfg.last_rf.since_arm)+' s dopo il cambio di modalità':''}</small></p>`:''}
     ${cfg&&this.open&&!this.mode&&this.opts.show_zones!==false&&cfg.inventory?.length?`<h3>Inventario radio · ${cfg.inventory.length}</h3>${cfg.inventory.map(x=>{
       const local=x.local||{}, contact=local.contact, state=contact&&all[contact]?.state;
       const name=x.group===3?'Tag RFID':x.group===1?({remote:'Telecomando',rfid:'Tag RFID'}[local.identity]||'Telecomando / RFID da verificare'):({0:'Volumetrico',1:'Magnetico',10:'Possibile campanello'}[x.kind]||'Rilevatore');
       const fields={status:['Normale','Allarme','Guasto','Altro'],battery:['Normale','Avviso'],link:['Attivo','Disattivato']};
       const events=(x.changes||[]).map(e=>`<br>${new Date(e.time).toLocaleString('it-IT')} · ${({status:'Stato',battery:'Batteria',link:'Collegamento'})[e.key]} · ${fields[e.key][e.before]} → ${fields[e.key][e.after]}`).join('');
-      return `<p><b>${name} #${x.serial}</b> <small>Cat. ${x.group} · Tipo ${x.kind}</small> · ${safe([local.label||x.name,local.area].filter(Boolean).join(' · '))}${contact?' · '+safe(all[contact]?.attributes.friendly_name||contact)+' · '+(state==='on'?'Aperto':state==='off'?'Chiuso':'Senza dati'):''}<br><small>Ultima lettura · ${x.time?new Date(x.time).toLocaleString('it-IT'):'—'} · ${fields.status[x.status]||'Stato non riportato'}${events}</small></p>`
+      return `<p><b>${name} #${x.serial}</b> <small>Cat. ${x.group} · Tipo ${x.kind}</small> · ${safe([local.label||x.name,local.area].filter(Boolean).join(' · '))}${x.group===0&&x.kind===1?`<br><strong>${contact&&['on','off'].includes(state)?'Contatto · '+(state==='on'?'Aperto':'Chiuso'):'Posizione sconosciuta'}</strong>${contact?' · '+safe(all[contact]?.attributes.friendly_name||contact):''}`:''}<br><small>Ultima lettura RF · ${x.time?new Date(x.time).toLocaleString('it-IT'):'—'} · ${fields.status[x.status]||'Stato non riportato'}${events}</small></p>`
     }).join('')}`:''}
     ${cfg?.lan_probe&&!this.mode?`<details><summary>Diagnostica LAN · ultima lettura RF #${safe(cfg.lan_probe.serial)}</summary>${probeHTML14(cfg.lan_probe,safe)}</details>`:''}
     ${cfg?.lan_watch?.started && !this.mode ? this.lanSummary(cfg.lan_watch) : ''}
@@ -336,6 +337,28 @@ class SecuritySmart extends HTMLElement{
    this.radioText=({state:'Serve la centrale online e disinserita',busy:'Attendi qualche secondo',unsupported:'DP 38 non interrogabile con questo collegamento',offline:'Tuya non disponibile'})[e.code]||'Lettura non riuscita';
   }finally{this.reading=false;this.drawRadio()}
  }
+ archiveHTML(m){
+  if(this.rfGroup||!m)return '';
+  const pending=m.pending,archive=m.archive||[];
+  return `<article><h2>Sincronizzazione locale</h2>
+  <p>Leggi il conteggio e poi l’elenco entro 2 minuti. Solo una risposta completa permette di archiviare le schede assenti. La centrale non viene modificata.</p>
+  ${pending?`<p>Assenti dall’elenco · RF ${esc(pending.ids.join(', '))}</p><button data-act="archive-local">Archivia ${pending.ids.length} schede</button>`:''}
+  <details><summary>Archivio locale · ${archive.length}</summary>${archive.map(({id,time,item:x})=>
+    `<p>RF #${esc(x.serial)} · ${esc(x.local?.label||x.name||'Rilevatore')} · ${esc(new Date(time).toLocaleString('it-IT'))}
+    ${m.items.some(i=>i.serial===x.serial)?'Numero già in uso':`<button data-act="restore-local" data-id="${esc(id)}">Ripristina scheda</button>`}</p>`).join('')}</details></article>`
+ }
+ async archiveLocal(b){
+  if(this.reading||this.rfGroup)return;
+  const restore=b.dataset.act==='restore-local',pending=this.inventory?.pending;
+  const token=restore?b.dataset.id:pending?.token;
+  if(!token||!confirm((restore?'Ripristinare la scheda locale?':'Archiviare le schede RF '+pending.ids.join(', ')+'?')+' La centrale resta invariata.'))return;
+  this.reading=true;
+  try{
+   await this.h.callWS({type:'security_smart/archive',panel:this.cfg.panel,action:restore?'restore':'archive',token});
+  }catch{this.radioText='Operazione non eseguita. Verifica gli ID e ripeti conteggio ed elenco.';this.drawRadio();return}
+  finally{this.reading=false}
+  this.card?.load?.();this.lanReady=false;return this.radio()
+ }
  drawRadio(){
   const m=this.inventory;
   const box=this.el('radio');
@@ -348,10 +371,11 @@ class SecuritySmart extends HTMLElement{
   box.innerHTML=`<div class="box"><div class="line"><b>G30 · Inventario radio</b><button data-act="rf-view">Aggiorna cache</button></div>
   <div class="line"><button data-act="rf-group" data-group="0" aria-pressed="${!remote}">Rilevatori e campanello</button><button data-act="rf-group" data-group="1" aria-pressed="${this.rfGroup===1}">Telecomandi</button><button data-act="rf-group" data-group="3" aria-pressed="${tag}">RFID</button></div>
   <p class="muted">Solo interrogazioni di lettura alla centrale disinserita. Leggi prima il conteggio, poi l’elenco. Una scheda può essere preconfigurata. Numero periferica e zona di allarme possono differire.</p>
-  <h2>${m?.count??'—'} schede dichiarate · ${m?.items.length??0} schede in archivio</h2><p>Ultime letture salvate, anche da sessioni precedenti. Verifica gli ID prima di assegnare i nomi. Il profilo parziale resta da verificare.</p>
+  <h2>${m?.count??'—'} schede dichiarate · ${m?.items.length??0} schede nella lista locale</h2><p>Ultime letture salvate, anche da sessioni precedenti. Verifica gli ID prima di assegnare i nomi. Il profilo parziale resta da verificare.</p>
   <div class="line"><button data-act="rf-count" ${disabled}>Leggi conteggio</button><button class="save" data-act="rf-list" ${disabled}>Leggi elenco</button></div>
   <div class="line"><input type="number" id="rfNum" aria-label="Numero periferica" min="1" max="255" step="1" placeholder="Numero periferica" style="width:185px"><button data-act="rf-detail" ${disabled}>Leggi dettaglio</button></div>
   <p class="warm" role="status">${esc(this.radioText)} ${m&&!m.supported?'Verifica disponibilità del DP 38 e del gestore Tuya.':''}</p></div>
+  ${this.archiveHTML(m)}
   <div class="grid">${(m?.items||[]).map(x=>`<article><small>Periferica ${x.serial} · ${esc(x.source)} · ${new Date(x.time).toLocaleString('it-IT')}</small>
   <h2>${esc(x.local?.label||x.name||kind(x))}</h2>
   <small>Categoria ${this.rfGroup||0} · Tipo ${x.kind} · Attributo ${x.attribute} · Stato ${x.status} · Batteria ${x.battery} · Collegamento ${x.link} (255 = assente)</small>
@@ -552,6 +576,7 @@ class SecuritySmart extends HTMLElement{
    this.guide=Number(b.dataset.serial);
    return this.action({dataset:{tab:'Apprendimento'}})
   }
+  if(act==='archive-local'||act==='restore-local')return this.archiveLocal(b);
   if(act==='rf-group'){
    if(this.reading)return;
    this.rfGroup=Number(b.dataset.group);this.inventory=null;return this.radio()
@@ -660,10 +685,11 @@ class SecuritySmart extends HTMLElement{
   const line=d=>`<div class="line ${d.level}"><span>${esc(d.name)}<small>${esc(d.id)}</small></span><strong>${esc(d.text)}</strong></div>`;
   let content='';
   if(this.tab==='Impianto')content=`<nav>${filters.map(f=>tag('filter',f,this.filter)).join('')}</nav><div class="grid">${rows.map(tile).join('')||'Nessuna periferica nella selezione.'}</div>`;
-  if(this.tab==='Registro')content=`<h2>Ultimi 200 eventi locali</h2><p class="muted">Le zone proposte per orario sono ipotesi. La centrale può ripetere lo stesso messaggio senza aggiornare la memoria.</p><div class="box">${this.data.rows.map(r=>{
+  if(this.tab==='Registro')content=`<h2>Ultimi 200 eventi locali</h2><p class="muted">Monitor passivo della cache Tuya anche a centrale inserita. Gli orari indicano quando Home Assistant ha rilevato la variazione. Le zone proposte per orario sono ipotesi. La centrale può ripetere lo stesso messaggio senza aggiornare la memoria.</p><div class="box">${this.data.rows.map(r=>{
    const time=new Date(r.time).toLocaleString('it-IT');
-   const name=['schedule','push'].includes(r.kind)?r.value:r.kind==='rf'?'Memoria RF aggiornata':r.kind==='fire'?describe(r.entity).name+' · '+(r.value==='on'?'Rilevazione':'Rientro'):'Centrale · '+(labels[r.value]||r.value);
-   const detail=r.ambiguous?'Segnalazioni multiple':r.zone?(r.kind==='rf'?'Zona ':'Possibile zona ')+r.zone+' '+(r.name||''):r.value==='triggered'?'Zona non identificata':'';
+   const name=r.kind==='passive'?'DP '+r.dp+' · '+r.before+' → '+r.value:r.kind==='notice'?'DP 101 · Notifica aggiornata':['schedule','push'].includes(r.kind)?r.value:r.kind==='rf'?'Memoria RF aggiornata':r.kind==='fire'?describe(r.entity).name+' · '+(r.value==='on'?'Rilevazione':'Rientro'):'Centrale · '+(labels[r.value]||r.value);
+   const zoneDetail=r.ambiguous?'Segnalazioni multiple':r.zone?(r.kind==='rf'?'Zona ':'Possibile zona ')+r.zone+' '+(r.name||''):r.value==='triggered'?'Zona non identificata':'';
+   const detail=[zoneDetail,r.mode?(labels[r.mode]||r.mode):'',r.since_arm!=null?r.since_arm+' s dopo il cambio di modalità':''].filter(Boolean).join(' · ');
    return `<div class="line"><time>${esc(time)}</time><span>${esc(name)}</span><b>${esc(detail)}</b></div>`}).join('')||'Nessun evento registrato da questa versione.'}</div>`;
   if(this.tab==='Video'||this.tab==='Antincendio'){
    const video=this.tab==='Video',groups=this.data.groups.filter(g=>g.kind===(video?'video':'fire'));

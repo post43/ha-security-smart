@@ -1,10 +1,11 @@
 """Admin dashboard data and persistent history."""
 from time import monotonic
+from datetime import timedelta
 import voluptuous as vol
 from homeassistant.components import websocket_api as ws
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from .commands import KEY
 from .discovery import zones
@@ -40,15 +41,31 @@ async def start(hass, entry, cfg):
                 hass.async_create_task(notify(hass.data[KEY],None,new))
             save()
 
+    from .sensor import tuya_device
+
+    @callback
+    def passive(_):
+        state = hass.states.get(panel)
+        found = tuya_device(hass, panel)
+        if log.passive(state.state if state else None,
+                       dict(found[2].status) if found else {}, monotonic()):
+            save()
+
+    entry.async_on_unload(async_track_time_interval(hass, passive, timedelta(seconds=2)))
+
     @callback
     def message(event):
         d = event.data
-        if d.get("centrale")!=panel or d.get("dp")!=26:
+        if d.get("centrale")!=panel or d.get("dp") not in (26,101):
             return
         state=hass.states.get(panel)
         code=d.get("zona")
         mapped=zones(hass.data.get(KEY,{}).get("zone_names",""))
-        if log.message(code,mapped.get(code),monotonic(),state and state.state=="triggered"):
+        mode = state.state if state else None
+        if d["dp"] == 101:
+            log.append("notice", "DP 101", **log.context(mode, monotonic()))
+            save()
+        elif log.message(code,mapped.get(code),monotonic(),mode=="triggered",mode):
             save()
 
     entry.async_on_unload(async_track_state_change_event(hass,[panel,*cfg["devices"]],changed))

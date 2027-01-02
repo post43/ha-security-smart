@@ -1,6 +1,16 @@
-# Security Smart G30 · 0.15.0
+# Security Smart G30 · 0.16.0
 
 Integrazione sperimentale con comandi facoltativi per Home Assistant. Decodifica i messaggi Tuya di una centrale TUGARD G30. Una zona memorizzata può appartenere a un allarme passato.
+
+## Inventario e registro passivo · 0.16.0
+
+Dopo l’aggiornamento riavvia Core e ricarica la plancia.
+
+In Radio G30, con centrale disinserita, seleziona Rilevatori e campanello. Premi Leggi conteggio, attendi la risposta e dopo almeno tre secondi premi Leggi elenco. L’elenco deve arrivare entro due minuti dal conteggio. Se la cache non cambia, verifica la ricezione e ripeti la sequenza. Non vengono proposte archiviazioni con conteggio zero, elenco parziale o risposte non valide. La completezza è verificata dal numero di ID distinti e dal conteggio osservato.
+
+Controlla gli ID proposti prima di confermare. L’anteprima scade dopo due minuti e viene invalidata da nuove letture che modificano l’inventario. Le schede archiviate rimangono in Home Assistant con etichette, contatti e storico. Il ripristino locale è disponibile se il numero è libero. Se ricompare un numero archiviato, la nuova scheda resta separata dalla precedente. Nessuna modifica alle associazioni della centrale, alle zone configurate o ai profili.
+
+Registro segue i cambi di modalità e le variazioni osservabili anche a centrale inserita. La lettura passiva consulta la cache di Home Assistant ogni due secondi per DP 32 e 39. Le variazioni DP 26 con zona e DP 101 provengono dai sensori messaggio. Nel primo minuto dopo una transizione verso inserimento o modalità inserita viene indicato il tempo trascorso. La coincidenza temporale non prova la causa. Messaggi identici o brevi possono mancare. Non viene aperta una connessione LAN di monitoraggio a centrale inserita.
 
 ## Analisi della risposta LAN · 0.15.0
 

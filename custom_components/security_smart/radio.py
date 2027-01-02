@@ -66,7 +66,10 @@ async def edit_radio(hass,connection,msg):
     if (not cfg or not root or msg["panel"]!=cfg["panel"] or type(msg["group"]) is not int
             or type(msg["serial"]) is not int):
         return connection.send_error(msg["id"],"invalid","Centrale non valida")
+    if root["busy"]:
+        return connection.send_error(msg["id"], "busy", "Operazione in corso")
     group=root["groups"][msg["group"]]
+    group["revision"]=group.get("revision",0)+1
     row=group["items"].get(msg["serial"])
     if not row or (contact and (msg["group"] or row["kind"]!=1 or not state
             or not contact.startswith("binary_sensor.") or state.attributes.get("device_class") not in
@@ -88,6 +91,7 @@ def record(root,raw,origin):
         return None
     stamp=datetime.now(timezone.utc).isoformat()
     book=root["groups"][packet["category"]]
+    book["revision"]=book.get("revision",0)+1
     merge(book,packet,stamp,origin)
     book["events"].insert(0,dict(time=stamp,op=packet["op"],source=origin,
         count=packet["count"],ids=[x["serial"] for x in packet["items"]]))
@@ -124,7 +128,14 @@ async def radio(hass,connection,msg):
         record(root,raw,"cache")
         root["last"]=raw
     def result(outcome):
+        proposal = root.get("proposal") if msg["group"] == 0 else None
+        pending = None
+        if (proposal and proposal["user"] == connection.user.id
+                and proposal["expires"] >= monotonic()
+                and proposal["revision"] == book.get("revision",0)):
+            pending = dict(ids=proposal["ids"], token=proposal["token"])
         connection.send_result(msg["id"],dict(outcome=outcome,count=book.get("count"),
+            archive=book.get("archive",[]), pending=pending,
             items=[book["items"][k] for k in sorted(book["items"])],events=book["events"],supported=supported,
             present="sub_admin" in status,known=zones(cfg.get("zone_names",""))))
     op=msg["op"]
@@ -145,6 +156,10 @@ async def radio(hass,connection,msg):
         return fail("state")
     root["busy"]=True
     root["next"]=monotonic()+3
+    if msg["group"] == 0:
+        root.pop("proposal", None)
+        if op != "list":
+            root.pop("count_check", None)
     async def dispatch():
         args=(uid,[{"code":"sub_admin","value":payload}])
         if inspect.iscoroutinefunction(send):
@@ -174,8 +189,48 @@ async def radio(hass,connection,msg):
                 elif packet["category"]==msg["group"] and packet["op"]==op and (op!="detail" or packet["items"][0]["serial"]==msg["serial"]):
                     seen.update(item["serial"] for item in packet["items"])
                     matched=True
-            if matched and complete(op,seen,book.get("count")):
+            if matched and task.done() and complete(op,seen,book.get("count")):
+                if msg["group"] == 0 and not invalid:
+                    if op == "count":
+                        root["count_check"] = (connection.user.id, monotonic(), book["count"])
+                    if op == "list":
+                        from .reconcile import preview
+                        root["proposal"] = preview(book, seen, root.pop("count_check", None),
+                                                   connection.user.id, monotonic())
                 return result("received")
         return result("partial" if matched else "unknown" if invalid else "unchanged")
     finally:
         root["busy"]=False
+
+
+@ws.websocket_command({vol.Required("type"): "security_smart/archive",
+                       vol.Required("panel"): str,
+                       vol.Required("action"): vol.In(("archive", "restore")),
+                       vol.Required("token"): str})
+@ws.require_admin
+@ws.async_response
+async def local_archive(hass, connection, msg):
+    from copy import deepcopy
+    from .reconcile import archive, restore
+    root = hass.data.get(RADIO)
+    if not root or root["panel"] != msg["panel"] or root["busy"]:
+        return connection.send_error(msg["id"], "busy", "Inventario non disponibile")
+    book = root["groups"][0]
+    updated = deepcopy(book)
+    root["busy"] = True
+    try:
+        if msg["action"] == "archive":
+            archive(updated, root.get("proposal"), msg["token"], connection.user.id,
+                    monotonic(), datetime.now(timezone.utc).isoformat())
+        else:
+            restore(updated, msg["token"])
+        groups = [updated, *root["groups"][1:]]
+        await root["store"].async_save(dict(panel=root["panel"], groups=groups))
+        root["groups"] = groups
+        root.pop("proposal", None)
+        root.pop("probe_baseline", None)
+        connection.send_result(msg["id"], True)
+    except ValueError:
+        connection.send_error(msg["id"], "stale", "Elenco scaduto o numero già presente")
+    finally:
+        root["busy"] = False

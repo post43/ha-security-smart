@@ -1,3 +1,6 @@
+## 0.16.0
+Anteprima per archiviazione e ripristino locale dei rilevatori. Registro passivo dei cambi di stato e delle zone segnalate durante l’inserimento.
+
 ## 0.15.0
 Confronto per posizione del DP 38 convalidato e del testo DP 33. Stato generale DP 32 e codici DP 23 e 39. Nessuna nuova richiesta alla centrale.
 

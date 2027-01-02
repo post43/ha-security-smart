@@ -1,7 +1,7 @@
 {
   "domain": "security_smart",
   "name": "Security Smart G30",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "requirements": ["tinytuya==1.22.1", "icmplib==3.0.4"],
   "codeowners": [
     "@post43"

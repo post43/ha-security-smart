@@ -22,3 +22,19 @@ assert 'zone' not in new.rows[1]
 for n in range(250):
     new.append('fire',str(n))
 assert len(new.rows)==200 and new.rows[0]['value']=='249'
+
+j=Journal([])
+assert not j.passive("disarmed",{"sub_state":0},0)
+assert j.transition("disarmed","armed_home",2)
+assert j.message("02","Studio",11,False,"armed_home")
+assert j.rows[0]["since_arm"]==9 and j.rows[0]["mode"]=="armed_home"
+assert j.passive("armed_home",{"sub_state":"1","master_state":"normal"},12)
+assert j.rows[0]["dp"]==39 and "zone" not in j.rows[0]
+assert not j.passive("armed_home",{"sub_state":"1","master_state":"normal"},15)
+assert j.passive("armed_home",{"sub_state":"1","master_state":"alarm"},65)
+assert "since_arm" not in j.rows[0] and j.rows[0]["dp"]==32
+assert not j.passive("unavailable",{},67)
+assert not j.passive("armed_home",{"sub_state":"0"},68)
+assert j.transition("armed_home","disarmed",69)
+j.message("02","Studio",70,False,"disarmed")
+assert "since_arm" not in j.rows[0]
