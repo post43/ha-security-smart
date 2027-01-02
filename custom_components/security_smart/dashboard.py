@@ -1,5 +1,5 @@
 """Admin dashboard data and persistent history."""
-from time import monotonic
+from time import monotonic, time
 from datetime import timedelta
 import voluptuous as vol
 from homeassistant.components import websocket_api as ws
@@ -25,7 +25,10 @@ async def start(hass, entry, cfg):
 
     from .automation import install
     notify=install(hass,entry,log,save)
-    from .hybrid import evaluate
+    from .hybrid import evaluate, Engine
+    engine=Engine()
+    hass.data[DASH+"_engine"]=engine
+    entry.async_on_unload(lambda:hass.data.pop(DASH+"_engine",None))
     from .profiles import plan
 
     async def push(target, name):
@@ -36,11 +39,43 @@ async def start(hass, entry, cfg):
             log.append("push","Notifica allarme locale non inviata")
             save()
 
+    def process(source=None):
+        current=hass.data.get(KEY)
+        if not current or not hass.is_running:
+            return
+        central=hass.states.get(panel)
+        mode=central.state if central else None
+        now=monotonic()
+        engine.transition(mode,now,False)
+        rules=current.get("hybrid",{})
+        for action,ids in engine.advance(rules,now,time(),source):
+            names=[]
+            for eid in ids:
+                state=hass.states.get(eid)
+                names.append(current.get("catalog",{}).get(eid,{}).get("name") or (state.name if state else eid))
+            name=" + ".join(names)
+            row=log.append("hybrid",action,entity=ids[0],sources=ids,name=name,mode=mode,
+                           simulation=rules[ids[0]]["action"]=="test")
+            save()
+            if action=="alarm":
+                hass.bus.async_fire("security_smart_intrusion",dict(row))
+                target=plan(current)["target"]
+                if rules[ids[0]]["push"] and target.startswith("mobile_app_"):
+                    hass.async_create_task(push(target,name))
+
+    @callback
+    def tick(_):
+        if engine.pending:
+            process()
+
+    entry.async_on_unload(async_track_time_interval(hass,tick,timedelta(seconds=1)))
+
     @callback
     def changed(event):
         old, new = event.data.get("old_state"), event.data.get("new_state")
         before, after = old.state if old else None, new.state if new else None
         if event.data["entity_id"] == panel:
+            engine.transition(after,monotonic(),before not in BAD)
             if log.transition(before,after,monotonic()):
                 save()
                 if after=="triggered" and KEY in hass.data:
@@ -59,14 +94,7 @@ async def start(hass, entry, cfg):
             action=evaluate(current,eid,new.attributes.get("device_class"),before,after,mode)
             if not action:
                 return
-            name=current.get("catalog",{}).get(eid,{}).get("name") or new.name
-            row=log.append("hybrid",action,entity=eid,name=name,mode=mode)
-            save()
-            if action=="alarm":
-                hass.bus.async_fire("security_smart_intrusion",dict(row))
-                target=plan(current)["target"]
-                if current["hybrid"][eid]["push"] and target.startswith("mobile_app_"):
-                    hass.async_create_task(push(target,name))
+            process(eid)
 
     from .sensor import tuya_device
 
@@ -213,7 +241,7 @@ async def catalog(hass,connection,msg):
 
 
 @ws.websocket_command({vol.Required("type"):"security_smart/hybrid",
-    vol.Required("panel"):str,vol.Required("revision"):str,vol.Required("rules"):dict})
+    vol.Required("panel"):str,vol.Required("revision"):str,vol.Required("rules"):dict,vol.Optional("format"):int})
 @ws.require_admin
 @ws.async_response
 async def save_hybrid(hass,connection,msg):
@@ -231,6 +259,16 @@ async def save_hybrid(hass,connection,msg):
         validate(msg["rules"],cfg["devices"],classes,plan(cfg)["target"],cfg.get("hybrid",{}))
     except ValueError:
         return connection.send_error(msg["id"],"invalid","Verifica sensori e destinatario")
+    previous=cfg.get("hybrid",{})
+    if msg.get("format")!=21 and any(set(r)-{"modes","action","push"} for r in previous.values()):
+        return connection.send_error(msg["id"],"conflict","Aggiorna la plancia")
+    engine=hass.data[DASH+"_engine"]
+    for eid in set(previous)|set(msg["rules"]):
+        if previous.get(eid)!=msg["rules"].get(eid):
+            for rule in (previous.get(eid,{}),msg["rules"].get(eid,{})):
+                key=("group",rule["group"]) if rule.get("group") else ("entity",eid)
+                engine.pending.pop(key,None)
+                engine.blocked.pop(key,None)
     updated={**cfg,"hybrid":msg["rules"],"revision":uuid4().hex}
     hass.config_entries.async_update_entry(entry,options=updated)
     hass.data[KEY]=entry.options

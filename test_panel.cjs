@@ -158,3 +158,10 @@ p.data.rows=[{kind:'hybrid',value:'alarm',name:'Porta <test>',time:0,mode:'armed
 p.tab='Registro';p.paint();
 assert.match(p.last,/Allarme locale · Porta &lt;test/);
 assert.match(p.el('overview').innerHTML,/Ultimo allarme locale/);
+p.tab='Regole';p.el('entry0').value='30';p.el('exit0').value='45';p.el('pre0').checked=true;
+p.ruleAction('rule-preview');
+assert.match(p.el('ruleStatus').textContent,/uscita 45 s, ingresso 30 s, preallarme/);
+p.el('window0').value='30';p.el('group0').value='Porta';
+p.ruleAction('rule-preview');assert.match(p.el('ruleStatus').textContent,/almeno due/);
+p.data.hybrid={[door]:{until:Date.now()/1000+120}};
+p.paint();assert.match(p.el('overview').innerHTML,/Regole in pausa/);

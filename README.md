@@ -1,4 +1,17 @@
-# Security Smart G30 · 0.20.0
+# Security Smart G30 · 0.21.0
+
+## 0.21.0
+
+In **Regole** apri **Ritardi, conferma e pausa**. Le regole precedenti mantengono il comportamento originale. Tutti i tempi sono in secondi. Zero disattiva la funzione.
+
+- **Uscita** ignora le nuove rilevazioni per 0–300 s dopo un inserimento osservato. Riavvio e riconnessione non iniziano una nuova franchigia.
+- **Preallarme** aggiunge una voce nel registro alla prima rilevazione valida. Senza conferma o ritardo, l’esito segue subito.
+- **Conferma** richiede due entità distinte nello stesso gruppo entro 1–300 s. Imposta lo stesso nome e le stesse opzioni su almeno due sensori. Scegli sorgenti fisiche indipendenti. Uno stesso dispositivo può esporre più entità. Un gruppo con meno di due sensori disponibili non può confermare.
+- **Ingresso** attende 0–300 s dalla rilevazione o dalla conferma. Un cambio di modalità annulla l’attesa. La chiusura del contatto non la annulla.
+- **Ignora ripetizioni** sospende altre rilevazioni della regola o del gruppo per 0–3600 s dopo l’esito.
+- **Pausa locale** esclude temporaneamente la regola per 15 minuti fino a 24 ore. La scadenza viene salvata anche dopo un riavvio. La pausa non esclude zone radio della G30 né modifica gli avvisi antincendio.
+
+La simulazione riepiloga la bozza. In Prova anche le conferme reali scrivono solo nel Registro. Modificare una regola azzera le attese del gruppo interessato. I timer di ingresso, uscita, conferma e filtro sono in memoria e si perdono quando Core o l’integrazione vengono riavviati. Dopo un’interruzione servono nuove rilevazioni. Le funzioni riguardano solo gli eventi locali di Security Smart.
 
 ## 0.20.0
 In Regole scegli i contatti e i sensori binari di movimento da monitorare in Totale, Parziale o Notte. Le regole sono inizialmente disattivate. Simula rilevazioni mostra la configurazione senza salvarla. Prova salva le nuove rilevazioni nel Registro. Allarme locale pubblica anche l’evento Home Assistant `security_smart_intrusion` con entity, name, mode, time, kind e value. Le automazioni già in ascolto possono reagire. L’eventuale notifica usa il destinatario di Profili.

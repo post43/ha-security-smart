@@ -30,3 +30,42 @@ for v in [dict(rule,push=True),dict(rule,action="alarm",push=True),dict(rule,mod
 rule.update(action="alarm",push=True)
 check(rule,target="mobile_app_demo")
 assert evaluate(cfg,eid,"door","off","on","armed_home")=="alarm"
+
+from hybrid import Engine
+other="binary_sensor.other"
+pair=dict(action="test",push=False,modes=["armed_away"],pre=True,group="Front",window=10,entry=5,exit=7,cooldown=30)
+rules={eid:pair,other:dict(pair)}
+validate(rules,list(rules),{k:"motion" for k in rules},"",{})
+for r in [dict(pair,exit=-1),dict(pair,window=0),dict(pair,entry=True),dict(pair,cooldown=3601),dict(pair,until=9999999999),dict(pair,group=""),dict(pair,action="alarm")]:
+    try:validate({eid:r,other:pair},list(rules),{k:"motion" for k in rules},"",{})
+    except ValueError:pass
+    else:raise AssertionError(r)
+engine=Engine()
+engine.transition("armed_away",0)
+def hit(t,source=None):
+    return engine.advance(rules,t,1000+t,source)
+assert hit(6,eid)==[]
+assert hit(7,eid)==[("pre",[eid])]
+assert hit(10,eid)==[]
+assert hit(17)==[("expired",[eid])]
+assert hit(18,eid)==[("pre",[eid])]
+assert hit(19,other)==[]
+assert hit(23)==[]
+assert hit(24)==[("test",[eid,other])]
+assert hit(53,other)==[]
+assert hit(54,other)==[("pre",[other])]
+assert hit(55,eid)==[]
+engine.transition("disarmed",56)
+assert hit(60)==[]
+engine.transition("armed_away",62)
+rules={eid:dict(action="alarm",entry=10,until=1080)}
+assert hit(79,eid)==[]
+assert hit(80,eid)==[]
+assert hit(85,eid)==[]
+assert hit(90)==[("alarm",[eid])]
+assert hit(91,eid)==[]
+engine.transition("unavailable",92)
+assert hit(110)==[]
+engine.transition("armed_away",120,False)
+rules={eid:dict(action="test",exit=120)}
+assert hit(121,eid)==[("test",[eid])]
