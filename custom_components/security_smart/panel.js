@@ -169,12 +169,13 @@ class SmartCard extends HTMLElement {
       const events=(x.changes||[]).map(e=>`<br>${new Date(e.time).toLocaleString('it-IT')} · ${({status:'Stato',battery:'Batteria',link:'Collegamento'})[e.key]} · ${fields[e.key][e.before]} → ${fields[e.key][e.after]}`).join('');
       return `<p><b>${name} #${x.serial}</b> <small>Cat. ${x.group} · Tipo ${x.kind}</small> · ${safe([local.label||x.name,local.area].filter(Boolean).join(' · '))}${x.group===0&&x.kind===1?`<br><strong>${contact&&['on','off'].includes(state)?'Contatto · '+(state==='on'?'Aperto':'Chiuso'):'Posizione sconosciuta'}</strong>${contact?' · '+safe(all[contact]?.attributes.friendly_name||contact):''}`:''}<br><small>Ultima lettura RF · ${x.time?new Date(x.time).toLocaleString('it-IT'):'—'} · ${fields.status[x.status]||'Stato non riportato'}${events}</small></p>`
     }).join('')}`:''}
-    ${cfg?.lan_probe&&!this.mode?`<details><summary>Diagnostica LAN · ultima lettura RF #${safe(cfg.lan_probe.serial)}</summary>${probeHTML14(cfg.lan_probe,safe)}</details>`:''}
-    ${cfg?.lan_watch?.started && !this.mode ? this.lanSummary(cfg.lan_watch) : ''}
+    ${this.opts.diagnostics!==false&&cfg?.lan_probe&&!this.mode?`<details><summary>Diagnostica LAN · ultima lettura RF #${safe(cfg.lan_probe.serial)}</summary>${probeHTML14(cfg.lan_probe,safe)}</details>`:''}
+    ${this.opts.diagnostics!==false&&cfg?.lan_watch?.started && !this.mode ? this.lanSummary(cfg.lan_watch) : ''}
     <p role="status">${safe(this.note)}</p></ha-card>`;
     if(this.last!==html){this.last=html;this.shadowRoot.innerHTML=html}
   }
 }
+if(!customElements.get('security-smart-console'))customElements.define('security-smart-console',class extends SmartCard {});
 if(!customElements.get('security-smart-card'))customElements.define('security-smart-card',SmartCard);
 window.customCards=window.customCards||[];
 if(!window.customCards.some(c=>c.type==='security-smart-card'))window.customCards.push({type:'security-smart-card',name:'Security Smart',description:'Centrale G30, profili e zone RF'});
@@ -192,7 +193,7 @@ header,.line,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,.
 header{margin-bottom:20px}header b{font-size:18px}button,a,input,select{border:1px solid var(--line);border-radius:12px;padding:10px 14px;color:inherit;background:#132438;font:inherit;min-height:44px;cursor:pointer;text-decoration:none}
 button:hover,a:hover{border-color:var(--sky)}button:focus-visible,input:focus-visible{outline:2px solid var(--sky)}
 button[aria-pressed=true],button.save{background:var(--mint);color:#092139;font-weight:650}button:disabled{opacity:.55}
-.hero,.grid,.metrics{display:grid;gap:13px}.hero{grid-template-columns:1.1fr 1fr}.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr))}
+.hero:has(#memory[hidden]){grid-template-columns:1fr}#memory[hidden]{display:none}.hero,.grid,.metrics{display:grid;gap:13px}.hero{grid-template-columns:1.1fr 1fr}.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr))}
 .metrics{grid-template-columns:repeat(3,1fr);margin:16px 0}.metrics button{text-align:left;padding:14px;background:#102033}
 .metrics strong{display:block;font-size:25px;font-variant-numeric:tabular-nums}article,.box{background:linear-gradient(130deg,#14263a,#101c2c);border-radius:18px;border:1px solid var(--line);padding:17px;overflow-wrap:anywhere;min-width:0}
 article b{display:block;margin:4px 0;font-size:16px}.warm,.warn strong{color:var(--amber)}.alert strong,.red{color:#ff97a8}.alert{border-color:#cd6077}.warn{border-color:#906443}
@@ -255,7 +256,7 @@ class SecuritySmart extends HTMLElement{
     note.textContent=({timeout:'Nessuna risposta DP 38 valida entro il tempo previsto.',unmatched:'Ricevuto un pacchetto diverso o non decodificabile.',rejected:'Richiesta rifiutata.'})[data.outcome]||'Connessione o stato non disponibile.';return
    }
    note.textContent=step==='before'?'Riferimento acquisito. Attendi almeno 3 secondi prima di confrontare.':'Confronto completato.';
-   box.innerHTML=customElements.get('security-smart-card')?.probeHTML?.(data)??'Aggiorna anche la card e ricarica la pagina.';
+   box.innerHTML=customElements.get('security-smart-console')?.probeHTML?.(data)??'Aggiorna anche la card e ricarica la pagina.';
    this.card.load?.();
   }catch(e){note.textContent=({busy:'Monitor attivo o lettura recente. Ferma il monitor e attendi qualche secondo.',baseline:'Ripeti il riferimento per questo sensore e indirizzo.',state:'Centrale non disinserita.',address:'IPv4 privato non valido.'})[e.code]||'Verifica DP 38 non riuscita.'}
   finally{this.probing=false}
@@ -554,11 +555,11 @@ class SecuritySmart extends HTMLElement{
  constructor(){
   super();this.attachShadow({mode:'open'});
   this.shadowRoot.innerHTML=`<style>${css}</style><main><header><div class="line"><button data-act="menu" aria-label="Menu">☰</button><b>Security Smart</b></div><div><button data-act="refresh">Aggiorna</button> <a href="/config/integrations/integration/security_smart">Configura</a></div></header>
-  <div class="hero"><security-smart-card></security-smart-card><div class="box" id="memory"></div></div>
+  <div class="hero"><security-smart-console></security-smart-console><div class="box" id="memory" hidden></div></div>
   <p id="notice" role="status"></p><div id="live" class="box" hidden></div><div id="body"></div><div id="lan" hidden></div><div id="radio" hidden></div><div id="learning" hidden><div id="learnControls"></div><p role="status" class="warm" id="learnStatus"></p><div id="draft"></div><div id="learnRows"></div></div><div id="plan" hidden></div><div id="editor" hidden></div></main>`;
   this.el=id=>this.shadowRoot.querySelector('#'+id);
-  this.card=this.shadowRoot.querySelector('security-smart-card');
-  this.card.setConfig?.({title:'Centrale',show_zones:true});
+  this.card=this.shadowRoot.querySelector('security-smart-console');
+  this.card.setConfig?.({title:'Centrale',show_zones:false,diagnostics:false});
   this.tab='Impianto';this.filter='Tutte';this.data={rows:[],groups:[],zone_names:''};
   this.shadowRoot.addEventListener?.('click',e=>{const b=e.target.closest('button');if(b)this.action(b)});
  }
@@ -578,6 +579,16 @@ class SecuritySmart extends HTMLElement{
  }
  async action(b){
   const {act,tab,filter}=b.dataset;
+  if(act==='diagnostics'){
+   if(this.diagnostics&&['Radio G30','LAN G30','Apprendimento'].includes(this.tab)){
+    if(this.dirty&&!confirm('Abbandonare le modifiche?'))return;
+    if(this.tab==='Apprendimento'){this.clearDraft();this.guide=null}
+    this.dirty=false;this.tab='Impianto';this.filter='Tutte'
+   }
+   this.diagnostics=!this.diagnostics;
+   this.card.setConfig?.({title:'Centrale',show_zones:this.diagnostics,diagnostics:this.diagnostics});
+   this.paint();return
+  }
   if(act==='probe-refresh')return this.probeList();
   if(act==='probe-before'||act==='probe-after')return this.probeLan(act.slice(6));
   if(act==='watch-start'||act==='watch-stop')return this.watchLan(act.slice(6));
@@ -678,6 +689,7 @@ class SecuritySmart extends HTMLElement{
   const dp=n=>Object.values(states).find(s=>s.attributes.centrale===panel&&s.attributes.dp===n);
   const a=dp(26),note=dp(101);
   const msg=s=>esc(missing(s)?s?.attributes.diagnosi||'Dato assente':s.state);
+  this.el('memory').hidden=!this.diagnostics;
   this.el('memory').innerHTML=`<small>MEMORIA G30 · ULTIMI MESSAGGI</small><h2>DP 26 · Allarme memorizzato</h2>${msg(a)}<p><strong>Zona ${esc(a?.attributes.zona||'—')} ${esc(a?.attributes.nome_zona)}</strong></p><div class="line"><span>DP 101 · Notifica</span>${msg(note)}</div><small>La memoria può riferirsi a eventi precedenti.</small>`;
   const describe=id=>{
    const s=states[id],dc=s?.attributes.device_class;
@@ -687,25 +699,25 @@ class SecuritySmart extends HTMLElement{
    return {id,name:s?.attributes.friendly_name||id,group,text,level,dc};
   };
   const data=devices.map(describe),lost=data.filter(d=>d.level==='warn'),active=data.filter(d=>d.level==='alert');
-  const tabs=['Impianto','Zone','Radio G30','LAN G30','Apprendimento','Profili','Registro','Video','Antincendio'];
+  const tabs=['Impianto','Zone','Profili','Registro','Video','Antincendio'];
   const filters=['Tutte',...new Set(data.map(d=>d.group)),'Senza dati','Da verificare'];
   const rows=data.filter(d=>this.filter==='Tutte'||this.filter===d.group||(this.filter==='Senza dati'&&d.level==='warn')||(this.filter==='Da verificare'&&d.level));
   const tag=(k,t,selected)=>`<button data-${k}="${esc(t)}" aria-pressed="${selected===t}">${esc(t)}</button>`;
-  const tile=d=>`<article class="${d.level}"><small>${d.group}</small><b>${esc(d.name)}</b><strong>${esc(d.text)}</strong><small>${esc(d.id)}</small></article>`;
-  const line=d=>`<div class="line ${d.level}"><span>${esc(d.name)}<small>${esc(d.id)}</small></span><strong>${esc(d.text)}</strong></div>`;
+  const tile=d=>`<article class="${d.level}"><small>${d.group}</small><b>${esc(d.name)}</b><strong>${esc(d.text)}</strong>${this.diagnostics?'<small>'+esc(d.id)+'</small>':''}</article>`;
+  const line=d=>`<div class="line ${d.level}"><span>${esc(d.name)}${this.diagnostics?'<small>'+esc(d.id)+'</small>':''}</span><strong>${esc(d.text)}</strong></div>`;
   let content='';
   if(this.tab==='Impianto')content=`<nav>${filters.map(f=>tag('filter',f,this.filter)).join('')}</nav><div class="grid">${rows.map(tile).join('')||'Nessuna periferica nella selezione.'}</div>`;
-  if(this.tab==='Registro')content=`<h2>Ultimi 200 eventi locali</h2><p class="muted">Monitor passivo della cache Tuya anche a centrale inserita. Gli orari indicano quando Home Assistant ha rilevato la variazione. Le zone proposte per orario sono ipotesi. La centrale può ripetere lo stesso messaggio senza aggiornare la memoria.</p><div class="box">${this.data.rows.map(r=>{
+  if(this.tab==='Registro')content=`<h2>Eventi recenti</h2>${this.diagnostics?'<p class="muted">Dettagli tecnici inclusi</p>':''}${this.diagnostics?'<p class="muted">Monitor passivo della cache Tuya anche a centrale inserita. Gli orari indicano quando Home Assistant ha rilevato la variazione. Le zone proposte per orario sono ipotesi. La centrale può ripetere lo stesso messaggio senza aggiornare la memoria.</p>':'<p>Gli orari indicano quando Home Assistant ha rilevato gli eventi.</p>'}<div class="box">${this.data.rows.filter(r=>this.diagnostics||r.kind!=='passive').map(r=>{
    const time=new Date(r.time).toLocaleString('it-IT');
-   const name=r.kind==='passive'?'DP '+r.dp+' · '+r.before+' → '+r.value:r.kind==='notice'?'DP 101 · Notifica aggiornata':['schedule','push'].includes(r.kind)?r.value:r.kind==='rf'?'Memoria RF aggiornata':r.kind==='fire'?describe(r.entity).name+' · '+(r.value==='on'?'Rilevazione':'Rientro'):'Centrale · '+(labels[r.value]||r.value);
+   const name=r.kind==='passive'?'DP '+r.dp+' · '+r.before+' → '+r.value:r.kind==='notice'?(this.diagnostics?'DP 101 · Notifica aggiornata':'Notifica della centrale'):['schedule','push'].includes(r.kind)?r.value:r.kind==='rf'?'Memoria RF aggiornata':r.kind==='fire'?describe(r.entity).name+' · '+(r.value==='on'?'Rilevazione':'Rientro'):'Centrale · '+(labels[r.value]||r.value);
    const zoneDetail=r.ambiguous?'Segnalazioni multiple':r.zone?(r.kind==='rf'?'Zona ':'Possibile zona ')+r.zone+' '+(r.name||''):r.value==='triggered'?'Zona non identificata':'';
-   const detail=[zoneDetail,r.mode?(labels[r.mode]||r.mode):'',r.since_arm!=null?r.since_arm+' s dopo il cambio di modalità':''].filter(Boolean).join(' · ');
+   const detail=[zoneDetail,r.mode?(labels[r.mode]||r.mode):'',this.diagnostics&&r.since_arm!=null?r.since_arm+' s dopo il cambio di modalità':''].filter(Boolean).join(' · ');
    return `<div class="line"><time>${esc(time)}</time><span>${esc(name)}</span><b>${esc(detail)}</b></div>`}).join('')||'Nessun evento registrato da questa versione.'}</div>`;
   if(this.tab==='Video'||this.tab==='Antincendio'){
    const video=this.tab==='Video',groups=this.data.groups.filter(g=>g.kind===(video?'video':'fire'));
    const known=new Set(groups.flatMap(g=>g.ids));
    for(const d of data)if(d.group===this.tab&&!known.has(d.id))groups.push({ids:[d.id]});
-   content=`<p class="muted">${video?'Apri una diretta alla volta. Se il flusso non è supportato, Home Assistant può mostrare una foto.':'Rilevatori e diagnostica. Uno stato assente richiede verifica sul dispositivo.'}</p><div class="grid">${groups.map(g=>{
+   content=`<p class="muted">${video?'Apri una diretta alla volta. Se il flusso non è supportato, Home Assistant può mostrare una foto.':'Verifica sul dispositivo eventuali stati mancanti.'}</p><div class="grid">${groups.map(g=>{
     const ds=g.ids.map(describe),lead=ds.find(d=>d.group===this.tab)||ds[0];
     if(!lead)return '';
     const live=ds.some(d=>d.id.startsWith('camera.')&&!missing(states[d.id]));
@@ -719,7 +731,9 @@ class SecuritySmart extends HTMLElement{
   this.planEditor();
   this.el('notice').textContent=this.error||'';
   const html=`<div class="metrics"><button data-filter="Tutte"><strong>${data.length}</strong>Periferiche</button><button data-filter="Senza dati"><strong class="warm">${lost.length}</strong>Senza dati</button><button data-filter="Da verificare"><strong>${active.length+lost.length}</strong>Da verificare</button></div>
-  <nav>${tabs.map(t=>tag('tab',t,this.tab)).join('')}</nav>${content}`;
+  <nav>${tabs.map(t=>tag('tab',t,this.tab)).join('')}</nav>
+  <nav aria-label="Strumenti tecnici"><button data-act="diagnostics" aria-expanded="${!!this.diagnostics}">${this.diagnostics?'Nascondi diagnostica':'Diagnostica'}</button>
+  ${this.diagnostics?['Radio G30','LAN G30','Apprendimento'].map(t=>tag('tab',t,this.tab)).join(''):''}</nav>${content}`;
   if(this.last!==html){this.last=html;this.el('body').innerHTML=html}
   this.editor();
  }
