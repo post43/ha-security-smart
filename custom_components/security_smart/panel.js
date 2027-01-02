@@ -323,8 +323,18 @@ class SecuritySmart extends HTMLElement{
   return `<div class="box"><p>Confronto con la lettura LAN precedente sullo stesso indirizzo e protocollo. La cache Tuya può essere in ritardo o usare codifiche diverse.</p>
   ${rows.map(r=>`<div class="line"><b>DP ${esc(r.dp)} · ${esc(r.name||'Altro')}</b><span>${esc(r.value??'—')} · ${labels[r.result]}</span><small>Cache Tuya · ${r.equal==null?'non confrontabile':r.equal?'uguale':'diversa'}</small></div>`).join('')}</div>`
  }
+ canReadRadio(){
+  return !!this.inventory?.supported&&this.h.states[this.cfg.panel]?.state==='disarmed'
+ }
+ syncRadioButtons(){
+  const blocked=!this.canReadRadio();
+  for(const button of this.el('radio').querySelectorAll?.('[data-rf-read]')||[]){
+   if(button.disabled!==blocked)button.disabled=blocked
+  }
+ }
  async radio(op='view',serial=0){
   if(this.reading||!this.h?.user?.is_admin)return;
+  if(op!=='view'&&!this.canReadRadio())return;
   const box=this.el('radio');
   this.reading=true;
   const previous=this.inventory;
@@ -362,7 +372,7 @@ class SecuritySmart extends HTMLElement{
  drawRadio(){
   const m=this.inventory;
   const box=this.el('radio');
-  const disabled=!m?.supported||this.h.states[this.cfg.panel]?.state!=='disarmed'?'disabled':'';
+  const disabled=!this.canReadRadio()?'disabled':'';
   const display=(v,map)=>v===255?'Non riportato':(map[v]||'Codice '+v);
   const remote=!!this.rfGroup, tag=this.rfGroup===3;
   const contacts=this.cfg.devices.filter(id=>id.startsWith('binary_sensor.')&&['door','window','opening','garage_door'].includes(this.h.states[id]?.attributes.device_class)).map(id=>[id,this.h.states[id].attributes.friendly_name||id]);
@@ -372,8 +382,8 @@ class SecuritySmart extends HTMLElement{
   <div class="line"><button data-act="rf-group" data-group="0" aria-pressed="${!remote}">Rilevatori e campanello</button><button data-act="rf-group" data-group="1" aria-pressed="${this.rfGroup===1}">Telecomandi</button><button data-act="rf-group" data-group="3" aria-pressed="${tag}">RFID</button></div>
   <p class="muted">Solo interrogazioni di lettura alla centrale disinserita. Leggi prima il conteggio, poi l’elenco. Una scheda può essere preconfigurata. Numero periferica e zona di allarme possono differire.</p>
   <h2>${m?.count??'—'} schede dichiarate · ${m?.items.length??0} schede nella lista locale</h2><p>Ultime letture salvate, anche da sessioni precedenti. Verifica gli ID prima di assegnare i nomi. Il profilo parziale resta da verificare.</p>
-  <div class="line"><button data-act="rf-count" ${disabled}>Leggi conteggio</button><button class="save" data-act="rf-list" ${disabled}>Leggi elenco</button></div>
-  <div class="line"><input type="number" id="rfNum" aria-label="Numero periferica" min="1" max="255" step="1" placeholder="Numero periferica" style="width:185px"><button data-act="rf-detail" ${disabled}>Leggi dettaglio</button></div>
+  <div class="line"><button data-rf-read data-act="rf-count" ${disabled}>Leggi conteggio</button><button class="save" data-rf-read data-act="rf-list" ${disabled}>Leggi elenco</button></div>
+  <div class="line"><input type="number" id="rfNum" aria-label="Numero periferica" min="1" max="255" step="1" placeholder="Numero periferica" style="width:185px"><button data-rf-read data-act="rf-detail" ${disabled}>Leggi dettaglio</button></div>
   <p class="warm" role="status">${esc(this.radioText)} ${m&&!m.supported?'Verifica disponibilità del DP 38 e del gestore Tuya.':''}</p></div>
   ${this.archiveHTML(m)}
   <div class="grid">${(m?.items||[]).map(x=>`<article><small>Periferica ${x.serial} · ${esc(x.source)} · ${new Date(x.time).toLocaleString('it-IT')}</small>
@@ -553,7 +563,7 @@ class SecuritySmart extends HTMLElement{
   this.shadowRoot.addEventListener?.('click',e=>{const b=e.target.closest('button');if(b)this.action(b)});
  }
  set panel(p){this.cfg=p.config;this.paint()}
- set hass(h){const first=this.h?.connection!==h.connection;this.h=h;this.card.hass=h;if(this.stream&&this.el('live').lastElementChild)this.el('live').lastElementChild.hass=h;this.paint();if(first&&h.user?.is_admin)this.load()}
+ set hass(h){const first=this.h?.connection!==h.connection;this.h=h;this.card.hass=h;if(this.cfg?.panel)this.syncRadioButtons();if(this.stream&&this.el('live').lastElementChild)this.el('live').lastElementChild.hass=h;this.paint();if(first&&h.user?.is_admin)this.load()}
  connectedCallback(){this.watchTimer=setInterval(()=>{if(this.watchActive&&this.tab==='LAN G30'&&!document.hidden&&!this.watching)this.watchLan('get')},2500);this.learnTimer=setInterval(()=>{if(this.tab==='Apprendimento'&&!document.hidden)this.observe()},2000);this.timer=setInterval(()=>{if(!document.hidden)this.load()},15000);if(this.h)this.load()}
  disconnectedCallback(){clearInterval(this.watchTimer);clearInterval(this.learnTimer);this.polling=null;if(this.stream)this.live(null);clearInterval(this.timer);this.request=null}
  async load(){
