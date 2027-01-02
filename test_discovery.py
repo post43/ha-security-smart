@@ -33,3 +33,23 @@ for eid,values,exists in [(door,None,True),(camera,None,False),("switch.x",meta,
     except ValueError: pass
     else: raise AssertionError(eid)
 assert candidates([entity("binary_sensor.heat","heat")])==["binary_sensor.heat"]
+
+from discovery import validate_sectors
+members = ["binary_sensor.door", "camera.front"]
+sector = dict(name="Ingresso", radio=["01","10"], members=members)
+validate_sectors([sector], members)
+validate_sectors([{**sector,"radio":[]}], members)
+validate_sectors([{**sector,"members":[]}], [])
+validate_sectors([], [])
+assert set(references(dict(devices=members,sectors=[sector]), [])) == set(members)
+for invalid in [dict(name="ingresso",radio=["03"],members=[]),
+                dict(name="Altra",radio=["01"],members=[]),
+                dict(name="Altra",radio=[],members=[]),
+                dict(name="Altra",radio=["001"],members=[]),
+                dict(name="Altra",radio=[],members=["camera.unknown"]),
+                dict(name="Altra",radio=[],members=["siren.demo"])]:
+    try:
+        validate_sectors([sector,invalid], members+["siren.demo"])
+    except ValueError:
+        continue
+    raise AssertionError(invalid)

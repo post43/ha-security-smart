@@ -526,7 +526,7 @@ class SecuritySmart extends HTMLElement{
   <div class="grid">${this.zoneList.map(([z,name])=>{
     const link=plan.links.find(l=>l.zone===z)||{sensors:[],camera:''};
     return `<article class="link" data-zone="${esc(z)}"><b>${esc(name)}</b>${this.choose(sensors,link.sensors,'Sensori')}<select aria-label="Telecamera zona ${esc(z)}">${this.options(cameras,link.camera)}</select></article>`
-  }).join('')||'Crea prima una zona nella scheda Zone.'}</div>
+  }).join('')||'Configura i numeri per i profili in Diagnostica → Numeri G30.'}</div>
   <div class="line"><h2>Settimana</h2><button data-act="plus">+ Profilo</button></div>
   <p class="muted">Ora locale di Home Assistant. Con inserimento automatico attivo il profilo parte nei giorni scelti senza richiedere il PIN. Nessun disinserimento automatico.</p><div id="profiles" class="grid"></div>
   <h2>Notifiche Companion</h2><div class="box"><select aria-label="Destinatario" id="target">${this.options([['','Notifiche disattivate'],...Array.from(new Set([...targets,plan.target].filter(Boolean))).map(t=>[t,t.slice(11)])],plan.target)}</select>
@@ -571,7 +571,7 @@ class SecuritySmart extends HTMLElement{
   super();this.attachShadow({mode:'open'});
   this.shadowRoot.innerHTML=`<style>${css}</style><main><header><div class="line"><button data-act="menu" aria-label="Menu">☰</button><b>Security Smart</b></div><div><button data-act="refresh">Aggiorna</button> <a href="/config/integrations/integration/security_smart">Configura</a></div></header>
   <div class="hero"><security-smart-console></security-smart-console><section id="overview" aria-label="Stato sensori"></section><div class="box" id="memory" hidden></div></div>
-  <p id="notice" role="status"></p><div id="live" class="box" hidden></div><div id="body"></div><div id="rules" hidden></div><div id="sensors" hidden></div><div id="lan" hidden></div><div id="radio" hidden></div><div id="learning" hidden><div id="learnControls"></div><p role="status" class="warm" id="learnStatus"></p><div id="draft"></div><div id="learnRows"></div></div><div id="plan" hidden></div><div id="editor" hidden></div></main>`;
+  <p id="notice" role="status"></p><div id="live" class="box" hidden></div><div id="body"></div><div id="rules" hidden></div><div id="sensors" hidden></div><div id="lan" hidden></div><div id="radio" hidden></div><div id="learning" hidden><div id="learnControls"></div><p role="status" class="warm" id="learnStatus"></p><div id="draft"></div><div id="learnRows"></div></div><div id="plan" hidden></div><div id="sectors" hidden></div><div id="editor" hidden></div></main>`;
   this.el=id=>this.shadowRoot.querySelector('#'+id);
   this.card=this.shadowRoot.querySelector('security-smart-console');
   this.card.setConfig?.({title:'Centrale',show_zones:false,diagnostics:false});
@@ -654,7 +654,7 @@ class SecuritySmart extends HTMLElement{
    <small>Notifiche · ${esc(this.data.plan?.target||'Configura il destinatario in Profili')} · Un avviso per ogni nuova rilevazione selezionata.</small></article>
    <div class="grid">${this.ruleIds.map((id,i)=>{
     const d=this.sensorInfo(id),rule=rules[id],ok=['access','motion'].includes(d.auto);
-    return `<article><b>${esc(d.name)}</b><small>${esc(d.room)} · ${esc(id)}</small>
+    return `<article><b>${esc(d.name)}</b><small>${esc(this.sectorNames([id]))}</small><small>${esc(d.room)} · ${esc(id)}</small>
      ${!ok||missing(this.h.states[id])?'<p class="warm">Sensore senza dati o tipo non compatibile</p>':''}
      <label>Azione <select id="ra${i}">${[['off','Escluso'],['test','Prova'],['alarm','Allarme locale']].map(([k,t])=>`<option value="${k}" ${k===(rule?.action||'off')?'selected':''}>${t}</option>`).join('')}</select></label>
      ${[['armed_away','Totale'],['armed_home','Parziale'],['armed_night','Notte']].map(([k,t])=>`<label class="pick"><input type="checkbox" id="r${i}${k}" ${rule?.modes.includes(k)?'checked':''}>${t}</label>`).join('')}
@@ -821,12 +821,13 @@ class SecuritySmart extends HTMLElement{
  }
  async action(b){
   const {act,tab,filter}=b.dataset;
-  if(this.sensorBusy)return;
+  if(this.sensorBusy||this.sectorBusy)return;
+  if(act?.startsWith('sector-'))return this.sectorAction(act,b);
   if(act?.startsWith('rule-'))return this.ruleAction(act);
   if(act==='refresh'&&this.tab==='Sensori'&&!this.dirty)this.sensorReady=false;
   if(act?.startsWith('sensor-'))return this.sensorAction(act,b.dataset.id);
   if(act==='diagnostics'){
-   if(this.diagnostics&&['Radio G30','LAN G30','Apprendimento'].includes(this.tab)){
+   if(this.diagnostics&&['Radio G30','Numeri G30','LAN G30','Apprendimento'].includes(this.tab)){
     if(this.dirty&&!confirm('Abbandonare le modifiche?'))return;
     if(this.tab==='Apprendimento'){this.clearDraft();this.guide=null}
     this.dirty=false;this.tab='Impianto';this.filter='Tutte'
@@ -861,7 +862,7 @@ class SecuritySmart extends HTMLElement{
   if(act==='rf-draft'){
    const rec=this.inventory?.items.find(i=>i.serial===Number(b.dataset.serial));
    if(!rec||!this.data.panel||!confirm('Preparare una bozza locale? Inserisci il numero di zona verificato e scegli Salva zone per confermare.'))return;
-   this.tab='Zone';this.editing=false;this.paint();
+   this.tab='Numeri G30';this.editing=false;this.paint();
    this.row('',(rec.local?.label||rec.name||'Rilevatore')+' · RF '+rec.serial);
    this.dirty=true;this.el('list').lastElementChild.querySelector('input').focus();return;
   }
@@ -886,10 +887,10 @@ class SecuritySmart extends HTMLElement{
   if(act==='undoPlan'){this.dirty=false;this.planning=false;this.paint();return}
   if(act==='savePlan')return this.savePlan();
   if(tab||filter){
-   if(tab===this.tab&&['Zone','Profili','Apprendimento'].includes(tab))return;
+   if(tab===this.tab&&['Zone','Numeri G30','Profili','Apprendimento'].includes(tab))return;
    if(this.stream&&tab!=='Video')this.live(null);
    if(this.dirty&&!confirm('Abbandonare le modifiche?'))return;this.dirty=false;this.planning=false;
-   if(tab!=='Zone'){this.dirty=false;this.editing=false}
+   if(tab!=='Numeri G30'){this.dirty=false;this.editing=false}
    if(this.tab==='Apprendimento'){this.clearDraft();this.guide=null}
    this.ruleReady=false;this.sensorReady=false;this.sensorDraft=null;
    this.tab=tab||'Impianto';this.filter=filter||'Tutte';this.paint();
@@ -921,8 +922,55 @@ class SecuritySmart extends HTMLElement{
  row(num,name){
   this.el('list').insertAdjacentHTML('beforeend',`<div class="fields"><input aria-label="Numero zona" inputmode="numeric" maxlength="3" placeholder="01" value="${esc(num)}"><input aria-label="Nome zona" maxlength="60" placeholder="Nome zona" value="${esc(name)}"><button data-act="remove" aria-label="Rimuovi zona">×</button></div>`);
  }
+ sectorNames(ids=[],code){
+  return (this.data.sectors||[]).filter(s=>(code&&s.radio.includes(code))||s.members.some(id=>ids.includes(id))).map(s=>s.name).join(' · ')
+ }
+ sectorCard(s,describe){
+  const events=this.data.rows.filter(r=>r.kind==='rf'&&s.radio.includes(r.zone));
+  return `<article><h2>${esc(s.name)}</h2>${s.radio.map(code=>{
+   const last=events.find(r=>r.zone===code);
+   return `<small>G30 · ${esc(code)} · ${last?'Memoria aggiornata '+esc(new Date(last.time).toLocaleString('it-IT')):'Nessun evento nel registro'} · Stato sconosciuto</small>`
+  }).join('')}${s.members.map(id=>{
+   const d=describe(id),r=this.data.hybrid?.[id];
+   return `<div class="line ${d.level}"><span>${esc(d.name)}<small>${r?esc((r.action==='test'?'Prova':'Allarme locale')+(r.group?' · '+r.group:'')):esc(d.group)}</small></span><b>${esc(d.text)}</b></div>`
+  }).join('')}</article>`
+ }
+ sectorRow(s={name:'',radio:[],members:[]}){
+  const choices=this.data.devices.filter(id=>/^(camera|binary_sensor)\./.test(id)).map(id=>[id,this.sensorInfo(id).name+' · '+id]);
+  this.el('sectorRows').insertAdjacentHTML('beforeend',`<article class="sector"><label>Nome zona<input maxlength="60" class="sectorName" value="${esc(s.name)}"></label><label>Numeri G30 verificati, separati da virgola (facoltativi)<input class="codes" placeholder="Es. 01, 02" value="${esc(s.radio.join(', '))}"></label>${this.choose(choices,s.members,'Sensori e telecamere')}<button data-act="sector-drop">Rimuovi zona</button></article>`)
+ }
+ async sectorAction(act,b){
+  const box=this.el('sectors');
+  if(act==='sector-edit'){
+   if(!this.data.devices)return;
+   this.sectorRevision=this.data.revision;
+   box.hidden=false;
+   box.innerHTML='<h2>Modifica zone</h2><p>Usa il numero zona trasmesso dalla G30, non il seriale radio. Se non è confermato lascia il campo vuoto e scegli almeno una periferica.</p><div class="grid" id="sectorRows"></div><div class="line"><button data-act="sector-add">+ Zona</button><button data-act="sector-cancel">Annulla</button><button class="save" data-act="sector-save">Salva zone</button></div><p role="status"></p>';
+   box.oninput=()=>{this.dirty=true};
+   box.onchange=e=>{const d=e.target.closest('details');if(d)d.querySelector('summary').textContent='Sensori e telecamere · '+d.querySelectorAll('input:checked').length};
+   for(const s of this.data.sectors||[])this.sectorRow(s);
+   if(!this.data.sectors?.length)this.sectorRow();
+   this.paint();return
+  }
+  if(act==='sector-add'){this.sectorRow();this.dirty=true;return}
+  if(act==='sector-drop'){b.closest('.sector').remove();this.dirty=true;return}
+  if(act==='sector-save'){
+   const sectors=Array.from(box.querySelectorAll('.sector'),el=>{
+    const codes=el.querySelector('.codes').value.trim();
+    return {name:el.querySelector('.sectorName').value.trim(),radio:codes?codes.split(',').map(x=>/^\d{1,3}$/.test(x.trim())?String(Number(x)).padStart(2,'0'):''):[],members:Array.from(el.querySelectorAll('input:checked'),i=>i.value)}
+   });
+   this.sectorBusy=true;
+   for(const c of box.querySelectorAll('button,input'))c.disabled=true;
+   try{
+    const r=await this.h.callWS({type:'security_smart/sectors',panel:this.data.panel,revision:this.sectorRevision,sectors});
+    this.request=null;this.data.sectors=sectors;this.data.revision=r.revision;this.ruleReady=false;this.sensorReady=false;this.planning=false;
+   }catch(e){box.querySelector('[role=status]').textContent=e.code==='conflict'?'Dati cambiati. Annulla e aggiorna.':'Usa nomi distinti e almeno una sorgente per zona. Ogni numero G30 può comparire una volta sola.';return}
+   finally{this.sectorBusy=false;for(const c of box.querySelectorAll('button,input'))c.disabled=false}
+  }
+  this.dirty=false;box.hidden=true;this.paint()
+ }
  editor(){
-  const target=this.el('editor');target.hidden=this.tab!=='Zone';
+  const target=this.el('editor');target.hidden=this.tab!=='Numeri G30';
   if(target.hidden||this.editing||!this.data.panel)return;
   this.editing=true;this.original=this.data.zone_names;
   target.innerHTML='<div class="box"><h2>Zone radio</h2><p class="muted">Assegna nomi locali ai numeri trasmessi dalla centrale. Le associazioni radio sulla G30 restano invariate.</p><div id="list"></div><div class="line"><button data-act="add">+ Zona</button><button data-act="reset">Ripristina lista</button><button class="save" data-act="save">Salva zone</button></div><p role="status"></p></div>';
@@ -971,13 +1019,16 @@ class SecuritySmart extends HTMLElement{
   const tile=d=>`<article class="${d.level}"><small>${d.group}</small><b>${esc(d.name)}</b><strong>${esc(d.text)}</strong>${this.diagnostics?'<small>'+esc(d.id)+'</small>':''}</article>`;
   const line=d=>`<div class="line ${d.level}"><span>${esc(d.name)}${this.diagnostics?'<small>'+esc(d.id)+'</small>':''}</span><strong>${esc(d.text)}</strong></div>`;
   let content='';
+  const sectors=this.el('sectors');
+  if(this.tab!=='Zone')sectors.hidden=true;
+  if(this.tab==='Zone'&&sectors.hidden)content=`<div class="line"><h2>Zone multisensore</h2><button data-act="sector-edit">${this.data.sectors?.length?'Modifica zone':'+ Crea zona'}</button></div><p>Riunisci contatti, movimento, telecamere e numeri G30. La memoria radio non indica se una porta è chiusa. Le azioni e le conferme si configurano in Regole. I controlli prima dell’inserimento restano in Profili.</p><div class="grid">${(this.data.sectors||[]).map(s=>this.sectorCard(s,describe)).join('')}</div>`;
   if(this.tab==='Impianto')content=`<nav>${filters.map(f=>tag('filter',f,this.filter)).join('')}</nav><div class="grid">${rows.map(tile).join('')||'Nessuna periferica nella selezione.'}</div>`;
   if(this.tab==='Ambienti')content=[...new Set(data.map(d=>d.room))].sort((a,b)=>a.localeCompare(b,'it')).map(room=>`<article><h2>${esc(room||'Senza ambiente')}</h2>${data.filter(d=>d.room===room).map(line).join('')}</article>`).join('')||'<p>Aggiungi le periferiche dalla scheda Sensori.</p>';
   if(this.tab==='Registro')content=`<h2>Eventi recenti</h2>${this.diagnostics?'<p class="muted">Dettagli tecnici inclusi</p>':''}${this.diagnostics?'<p class="muted">Monitor passivo della cache Tuya anche a centrale inserita. Gli orari indicano quando Home Assistant ha rilevato la variazione. Le zone proposte per orario sono ipotesi. La centrale può ripetere lo stesso messaggio senza aggiornare la memoria.</p>':'<p>Gli orari indicano quando Home Assistant ha rilevato gli eventi.</p>'}<div class="box">${this.data.rows.filter(r=>this.diagnostics||r.kind!=='passive').map(r=>{
    const time=new Date(r.time).toLocaleString('it-IT');
    const name=r.kind==='hybrid'?((r.simulation||r.value==='test'?'Prova · ':'')+({pre:'Preallarme · ',expired:'Conferma scaduta · ',alarm:'Allarme locale · '}[r.value]||''))+(r.name||r.entity):r.kind==='passive'?'DP '+r.dp+' · '+r.before+' → '+r.value:r.kind==='notice'?(this.diagnostics?'DP 101 · Notifica aggiornata':'Notifica della centrale'):['schedule','push','output'].includes(r.kind)?r.value:r.kind==='rf'?'Memoria RF aggiornata':r.kind==='fire'?describe(r.entity).name+' · '+(r.value==='on'?'Rilevazione':'Rientro'):'Centrale · '+(labels[r.value]||r.value);
    const zoneDetail=r.ambiguous?'Segnalazioni multiple':r.zone?(r.kind==='rf'?'Zona ':'Possibile zona ')+r.zone+' '+(r.name||''):r.value==='triggered'?'Zona non identificata':'';
-   const detail=[r.snapshot?'Scatto salvato · '+(r.camera||''):'',zoneDetail,r.mode?(labels[r.mode]||r.mode):'',this.diagnostics&&r.since_arm!=null?r.since_arm+' s dopo il cambio di modalità':''].filter(Boolean).join(' · ');
+   const detail=[this.sectorNames(r.sources||[r.entity],r.kind==='rf'?r.zone:null),r.snapshot?'Scatto salvato · '+(r.camera||''):'',zoneDetail,r.mode?(labels[r.mode]||r.mode):'',this.diagnostics&&r.since_arm!=null?r.since_arm+' s dopo il cambio di modalità':''].filter(Boolean).join(' · ');
    return `<div class="line"><time>${esc(time)}</time><span>${esc(name)}</span><b>${esc(detail)}</b></div>`}).join('')||'Nessun evento registrato da questa versione.'}</div>`;
   if(this.tab==='Video'||this.tab==='Antincendio'){
    const video=this.tab==='Video',groups=this.data.groups.filter(g=>g.kind===(video?'video':'fire'));
@@ -1001,7 +1052,7 @@ class SecuritySmart extends HTMLElement{
   const html=`<div class="metrics"><button data-filter="Tutte"><strong>${data.length}</strong>Periferiche</button><button data-filter="Aperti"><strong class="warm">${openCount}</strong>Accessi aperti</button><button data-filter="Da verificare"><strong>${active.length+lost.length}</strong>Da verificare</button></div>
   <nav>${tabs.map(t=>tag('tab',t,this.tab)).join('')}</nav>
   <nav aria-label="Strumenti tecnici"><button data-act="diagnostics" aria-expanded="${!!this.diagnostics}">${this.diagnostics?'Nascondi diagnostica':'Diagnostica'}</button>
-  ${this.diagnostics?['Radio G30','LAN G30','Apprendimento'].map(t=>tag('tab',t,this.tab)).join(''):''}</nav>${content}`;
+  ${this.diagnostics?['Radio G30','Numeri G30','LAN G30','Apprendimento'].map(t=>tag('tab',t,this.tab)).join(''):''}</nav>${content}`;
   if(this.last!==html){this.last=html;this.el('body').innerHTML=html}
   this.editor();
  }

@@ -247,7 +247,7 @@ async def dashboard(hass,connection,msg):
     from .discovery import references
     from .radio import inventory
     _, log,_=hass.data[DASH]
-    connection.send_result(msg["id"],dict(rows=log.rows,outputs=output_choices(hass,cfg),hybrid=cfg.get("hybrid",{}),devices=cfg["devices"],catalog=cfg.get("catalog",{}),dependencies=references(cfg,inventory(hass)),plan=plan(cfg),revision=cfg.get("revision",""),targets=targets(hass),groups=groups(hass,cfg["devices"]),
+    connection.send_result(msg["id"],dict(rows=log.rows,sectors=cfg.get("sectors",[]),outputs=output_choices(hass,cfg),hybrid=cfg.get("hybrid",{}),devices=cfg["devices"],catalog=cfg.get("catalog",{}),dependencies=references(cfg,inventory(hass)),plan=plan(cfg),revision=cfg.get("revision",""),targets=targets(hass),groups=groups(hass,cfg["devices"]),
         zone_names=cfg.get("zone_names",""),panel=cfg["panel"]))
 
 
@@ -380,3 +380,28 @@ def output_choices(hass,cfg):
                 timed.append(eid)
     return {"siren":sirens,"timed":timed,"camera":[d for d in cfg["devices"] if d.startswith("camera.")],"light":sorted(hass.states.async_entity_ids("light")),
             "script":sorted(hass.states.async_entity_ids("script")),"notify":targets(hass)}
+
+
+@ws.websocket_command({vol.Required("type"): "security_smart/sectors",
+                       vol.Required("panel"): str, vol.Required("revision"): str,
+                       vol.Required("sectors"): list})
+@ws.require_admin
+@ws.async_response
+async def save_sectors(hass, connection, msg):
+    from uuid import uuid4
+    from .discovery import validate_sectors
+    cfg = hass.data.get(KEY)
+    if (not cfg or DASH not in hass.data or cfg["panel"] != msg["panel"]
+            or cfg.get("revision", "") != msg["revision"]):
+        return connection.send_error(msg["id"], "conflict", "Ricarica la plancia")
+    entry, _, _ = hass.data[DASH]
+    if (entry.options or entry.data) != cfg:
+        return connection.send_error(msg["id"], "conflict", "Configurazione cambiata")
+    try:
+        validate_sectors(msg["sectors"], cfg["devices"])
+    except ValueError:
+        return connection.send_error(msg["id"], "invalid", "Verifica le zone")
+    updated = {**cfg, "sectors": msg["sectors"], "revision": uuid4().hex}
+    hass.config_entries.async_update_entry(entry, options=updated)
+    hass.data[KEY] = entry.options
+    connection.send_result(msg["id"], {"revision": updated["revision"]})

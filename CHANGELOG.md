@@ -1,3 +1,11 @@
+## 0.24.0
+
+**Zone** raggruppa contatti, movimento, telecamere e numeri radio verificati. In Zone scegli **Crea zona**, assegna un nome e seleziona le sorgenti. Puoi cambiare o eliminare il gruppo senza scollegare periferiche dalla G30. Per rimuovere una periferica da Sensori scollegala prima dalla zona.
+
+- Ogni numero G30 appartiene a una sola zona logica. Usa il numero segnalato dalla centrale, mai il seriale. Per ora la memoria RF mostra solo quando il Registro ha osservato un aggiornamento. Non dimostra lo stato attuale e non attiva azioni né conferme.
+- Regole e Registro mostrano le associazioni correnti, anche per lo storico. Le regole restano per singola entità. Per la conferma tra due sensori HA usa il gruppo in Regole. Le telecamere associate non scattano foto automaticamente.
+- **Diagnostica → Numeri G30** conserva i nomi tecnici per Profili. I controlli prima dell’inserimento e le associazioni foto esistenti rimangono separati. Nessuna migrazione automatica.
+
 ## 0.23.0
 
 In **Regole → Azioni** puoi scegliere una telecamera, una luce e una sirena per ciascun allarme locale. Tutte le nuove opzioni sono facoltative. Le regole in Prova non scattano foto e non inviano comandi.

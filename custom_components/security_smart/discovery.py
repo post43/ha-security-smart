@@ -40,6 +40,9 @@ def references(cfg, radio):
             add(eid, "Controllo "+name+" · Configura")
     for key in ("alarm_source", "notification_source"):
         add(cfg.get(key), "Sorgente centrale · Configura")
+    for sector in cfg.get("sectors", []):
+        for eid in sector["members"]:
+            add(eid, "Zona " + sector["name"] + " · Zone")
     for link in cfg.get("plan", {}).get("links", []):
         for eid in [*link["sensors"], link["camera"]]:
             add(eid, "Zona "+link["zone"]+" · Profili")
@@ -72,3 +75,31 @@ def revise(cfg, radio, eid, values, exists):
             raise ValueError("invalid")
         meta[eid] = {k:v.strip() for k,v in values.items()}
     return {**cfg, "devices":devices, "catalog":meta}
+
+
+def validate_sectors(items, devices):
+    """Logical groups are descriptive only. No implicit rules or control outputs."""
+    if not isinstance(items, list) or len(items) > 200:
+        raise ValueError
+    names, codes = set(), set()
+    for item in items:
+        if not isinstance(item, dict) or set(item) != {"name", "radio", "members"}:
+            raise ValueError
+        name, radio, members = item["name"], item["radio"], item["members"]
+        if not (isinstance(name, str) and 1 <= len(name) <= 60 and name.strip() == name
+                and name.isprintable() and name.casefold() not in names):
+            raise ValueError
+        names.add(name.casefold())
+        if not isinstance(radio, list) or not isinstance(members, list) or not (radio or members):
+            raise ValueError
+        for code in radio:
+            if not (isinstance(code, str) and code.isascii() and code.isdigit()
+                    and 2 <= len(code) <= 3 and code == str(int(code)).zfill(2) and code not in codes):
+                raise ValueError
+            codes.add(code)
+        seen = set()
+        for eid in members:
+            if not (isinstance(eid, str) and eid in devices and eid not in seen
+                    and eid.startswith(("binary_sensor.", "camera."))):
+                raise ValueError
+            seen.add(eid)
