@@ -1,3 +1,15 @@
+## 0.19.0
+Catalogo delle entità con aggiunta e rimozione individuale, vincoli sulle associazioni attive, nome e ambiente locali, filtri per ruolo e simulazione descrittiva. Le viste Video e Antincendio rispettano la selezione delle entità.
+
+## 0.18.0
+Riepilogo degli accessi e delle periferiche senza dati, stato della centrale e tastierino aggiornato.
+
+## 0.17.0
+Strumenti di diagnostica separati dalla vista quotidiana.
+
+## 0.16.1
+Aggiornamento dei pulsanti radio al cambio di stato.
+
 ## 0.16.0
 Anteprima per archiviazione e ripristino locale dei rilevatori. Registro passivo dei cambi di stato e delle zone segnalate durante l’inserimento.
 

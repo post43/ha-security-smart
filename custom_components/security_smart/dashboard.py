@@ -68,7 +68,7 @@ async def start(hass, entry, cfg):
         elif log.message(code,mapped.get(code),monotonic(),mode=="triggered",mode):
             save()
 
-    entry.async_on_unload(async_track_state_change_event(hass,[panel,*cfg["devices"]],changed))
+    track_selection(hass,entry,cfg,changed)
     entry.async_on_unload(hass.bus.async_listen("security_smart_message_changed",message))
 
 
@@ -85,7 +85,7 @@ def groups(hass, devices):
             ids=[]
             for item in er.async_entries_for_device(reg,e.device_id):
                 key=item.entity_id
-                if item.disabled_by or item.hidden_by:
+                if key not in devices or item.disabled_by or item.hidden_by:
                     continue
                 if key.startswith(("binary_sensor.","camera.","siren.","image.")) or (key.startswith("sensor.") and any(k in key for k in ("batter","signal","segnale","stato_del_dispositivo","test_del_dispositivo"))):
                     ids.append(key)
@@ -104,8 +104,10 @@ async def dashboard(hass,connection,msg):
         return connection.send_error(msg["id"],"inactive","Integrazione non disponibile")
     from .profiles import plan
     from .automation import targets
+    from .discovery import references
+    from .radio import inventory
     _, log,_=hass.data[DASH]
-    connection.send_result(msg["id"],dict(rows=log.rows,plan=plan(cfg),revision=cfg.get("revision",""),targets=targets(hass),groups=groups(hass,cfg["devices"]),
+    connection.send_result(msg["id"],dict(rows=log.rows,devices=cfg["devices"],catalog=cfg.get("catalog",{}),dependencies=references(cfg,inventory(hass)),plan=plan(cfg),revision=cfg.get("revision",""),targets=targets(hass),groups=groups(hass,cfg["devices"]),
         zone_names=cfg.get("zone_names",""),panel=cfg["panel"]))
 
 
@@ -133,3 +135,51 @@ async def save_zones(hass,connection,msg):
         hass.config_entries.async_update_entry(entry,options={**cfg,"zone_names":text})
         hass.data[KEY]=entry.options
     connection.send_result(msg["id"],{"zone_names":text})
+
+
+def track_selection(hass, entry, cfg, handler, binary_only=False):
+    """Rebind listeners in the same event-loop turn as a selection change."""
+    from homeassistant.helpers.dispatcher import async_dispatcher_connect
+    unsubscribe = None
+
+    @callback
+    def bind(devices):
+        nonlocal unsubscribe
+        ids = [cfg["panel"], *(d for d in devices if not binary_only or d.startswith("binary_sensor."))]
+        previous = unsubscribe
+        unsubscribe = async_track_state_change_event(hass, ids, handler)
+        if previous:
+            previous()
+
+    bind(cfg["devices"])
+    entry.async_on_unload(async_dispatcher_connect(hass, "security_smart_selection", bind))
+    entry.async_on_unload(lambda: unsubscribe())
+
+
+@ws.websocket_command({vol.Required("type"):"security_smart/catalog",
+    vol.Required("panel"):str, vol.Required("revision"):str,
+    vol.Required("entity"):str, vol.Required("values"):vol.Any(None,dict)})
+@ws.require_admin
+@ws.async_response
+async def catalog(hass,connection,msg):
+    from uuid import uuid4
+    from homeassistant.helpers.dispatcher import async_dispatcher_send
+    from .discovery import revise
+    from .radio import inventory
+    cfg=hass.data.get(KEY)
+    if not cfg or DASH not in hass.data or cfg["panel"]!=msg["panel"] or cfg.get("revision","")!=msg["revision"]:
+        return connection.send_error(msg["id"],"conflict","Ricarica la selezione")
+    entry,_,_=hass.data[DASH]
+    if (entry.options or entry.data) != cfg:
+        return connection.send_error(msg["id"],"conflict","Configurazione cambiata")
+    eid=msg["entity"]
+    try:
+        updated=revise(cfg,inventory(hass),eid,msg["values"],hass.states.get(eid) is not None)
+    except ValueError as exc:
+        return connection.send_error(msg["id"],str(exc),"Verifica la selezione")
+    updated["revision"]=uuid4().hex
+    hass.config_entries.async_update_entry(entry,options=updated)
+    hass.data[KEY]=entry.options
+    if updated["devices"]!=cfg["devices"]:
+        async_dispatcher_send(hass,"security_smart_selection",updated["devices"])
+    connection.send_result(msg["id"],{"revision":updated["revision"]})

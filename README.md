@@ -1,6 +1,16 @@
-# Security Smart G30 · 0.16.0
+# Security Smart G30 · 0.19.0
 
 Integrazione sperimentale con comandi facoltativi per Home Assistant. Decodifica i messaggi Tuya di una centrale TUGARD G30. Una zona memorizzata può appartenere a un allarme passato.
+
+## Sensori e Ambienti
+
+La plancia conserva le selezioni esistenti. In **Sensori** scegli **In uso**, **Suggerite da aggiungere** o **Tutte le aggiungibili**. La ricerca considera nome, ID e ambiente. Sono ammessi binary_sensor, camera, sensor, siren, lock, image ed event presenti negli stati di Home Assistant. Le entità disabilitate vanno prima abilitate in Home Assistant.
+
+Apri **Aggiungi** o **Gestisci**. Il nome e l’ambiente locali valgono in Security Smart. Lascia i campi vuoti per usare i dati di Home Assistant quando disponibili. Il ruolo è un criterio di organizzazione. **Ambienti** raggruppa i dispositivi selezionati anche senza una zona radio.
+
+**Simula evento** mostra in locale gli effetti previsti di una rilevazione, inclusi i controlli configurati. Non esegue automazioni, notifiche, letture Tuya o prove della sirena. Non verifica la consegna degli avvisi. Le classificazioni manuali non cambiano la gestione antincendio. Aggiungere un sensore non programma la G30.
+
+**Rimuovi da Security Smart** interrompe il monitoraggio locale e gli avvisi di questa integrazione per l’entità. Non cancella la cronologia né l’entità in Home Assistant. Rimuovi prima eventuali collegamenti indicati nella scheda. Puoi riaggiungere l’entità dal catalogo. I dispositivi radio nativi restano gestiti in Diagnostica.
 
 ## Inventario e registro passivo · 0.16.0
 

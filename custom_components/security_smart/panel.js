@@ -200,6 +200,7 @@ const labels={armed_away:'Totale',armed_home:'Parziale',armed_night:'Notte',disa
 const fireClasses=['smoke','carbon_monoxide','gas','heat'];
 const missing=s=>!s||['unknown','unavailable'].includes(s.state);
 const css=`
+#sensors select{display:block;width:100%}#sensors label{min-width:0}#sensors small{overflow-wrap:anywhere}#sForm:not(:empty){border:1px solid var(--line);padding:16px;margin:12px 0;border-radius:12px}#sStatus{color:var(--mint)}
 :host{display:block;height:100%;overflow:auto;background:#0a1320;color:#f2f7ff;font:14px/1.45 var(--primary-font-family,system-ui);--muted:#a1b6ca;--mint:#4fe4cd;--sky:#74c6ff;--line:#ffffff1a;--amber:#ffb77c}
 *{box-sizing:border-box}main{max-width:1220px;margin:auto;padding:clamp(12px,3vw,34px)}
 header,.line,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,.line{justify-content:space-between}
@@ -389,7 +390,7 @@ class SecuritySmart extends HTMLElement{
   const disabled=!this.canReadRadio()?'disabled':'';
   const display=(v,map)=>v===255?'Non riportato':(map[v]||'Codice '+v);
   const remote=!!this.rfGroup, tag=this.rfGroup===3;
-  const contacts=this.cfg.devices.filter(id=>id.startsWith('binary_sensor.')&&['door','window','opening','garage_door'].includes(this.h.states[id]?.attributes.device_class)).map(id=>[id,this.h.states[id].attributes.friendly_name||id]);
+  const contacts=(this.data.devices||this.cfg.devices).filter(id=>id.startsWith('binary_sensor.')&&['door','window','opening','garage_door'].includes(this.h.states[id]?.attributes.device_class)).map(id=>[id,this.h.states[id].attributes.friendly_name||id]);
   const kind=x=>tag?'Tag RFID':remote?({remote:'Telecomando',rfid:'Tag RFID'}[x.local?.identity]||'Telecomando / RFID da verificare'):display(x.kind,{0:'Movimento PIR',1:'Contatto porta/finestra',2:'Fumo',3:'Gas',4:'Monossido',10:'Possibile campanello'});
   const title={count:'Conteggio',list:'Elenco',detail:'Dettaglio'};
   box.innerHTML=`<div class="box"><div class="line"><b>G30 · Inventario radio</b><button data-act="rf-view">Aggiorna cache</button></div>
@@ -428,6 +429,7 @@ class SecuritySmart extends HTMLElement{
    if(op==='associate'){
     this.clearDraft();
     this.request=null;await this.load();this.card.load?.();
+  if(this.error||this.tab!=='Sensori')return;
     this.learnMessage='Associazione salvata. Puoi modificarla in Zone e Profili.';
    }else if(op!=='view')this.learnMessage='';
    status.textContent=this.learnMessage||'';
@@ -484,7 +486,7 @@ class SecuritySmart extends HTMLElement{
   if(!r?.zone||r.pending||m.known[r.zone])return;
   if(this.dirty&&!confirm('Sostituire la bozza corrente?'))return;
   this.draft={session:m.session,seq};this.dirty=true;
-  const choices=domain=>this.cfg.devices.filter(id=>id.startsWith(domain+'.')).map(id=>[id,(this.h.states[id]?.attributes.friendly_name||id)+(r.matches.includes(id)?' · coincidenza':'')]);
+  const choices=domain=>(this.data.devices||this.cfg.devices).filter(id=>id.startsWith(domain+'.')).map(id=>[id,(this.h.states[id]?.attributes.friendly_name||id)+(r.matches.includes(id)?' · coincidenza':'')]);
   const box=this.el('draft');
   box.innerHTML=`<article><h2>Associa zona ${esc(r.zone)}</h2><p>Verifica il numero sul dispositivo prima di salvare. I collegamenti sono locali. Nessun sensore è selezionato automaticamente.</p>
   <div class="grid"><label>Nome<input id="learnName" maxlength="60" placeholder="Nome del sensore"></label><label>Ambiente<input id="learnArea" maxlength="40" placeholder="Facoltativo"></label>
@@ -516,7 +518,7 @@ class SecuritySmart extends HTMLElement{
   this.planning=true;
   const {plan,revision,targets,zone_names}=this.data;
   this.planRevision=revision;
-  const choices=domain=>this.cfg.devices.filter(id=>id.startsWith(domain+'.')).map(id=>[id,this.h.states[id]?.attributes.friendly_name||id]);
+  const choices=domain=>(this.data.devices||this.cfg.devices).filter(id=>id.startsWith(domain+'.')).map(id=>[id,this.h.states[id]?.attributes.friendly_name||id]);
   const cameras=[['','Nessuna telecamera'],...choices('camera')];
   this.zoneList=zone_names.split('\n').filter(l=>l.trim()).map(l=>{const [key,...v]=l.split('=');const n=String(Number(key)).padStart(2,'0');return [n,n+' · '+v.join('=')]});
   const sensors=choices('binary_sensor');
@@ -555,7 +557,7 @@ class SecuritySmart extends HTMLElement{
   this.stream=id;
   box.hidden=!id;box.replaceChildren();
   if(!id)return;
-  if(!this.cfg.devices.includes(id)||!id.startsWith('camera.'))return;
+  if(!(this.data.devices||this.cfg.devices).includes(id)||!id.startsWith('camera.'))return;
   box.innerHTML='<div class="line"><b>Diretta</b><button data-act="stop">Chiudi diretta</button></div>';
   try{
    const helpers=await window.loadCardHelpers();
@@ -569,7 +571,7 @@ class SecuritySmart extends HTMLElement{
   super();this.attachShadow({mode:'open'});
   this.shadowRoot.innerHTML=`<style>${css}</style><main><header><div class="line"><button data-act="menu" aria-label="Menu">☰</button><b>Security Smart</b></div><div><button data-act="refresh">Aggiorna</button> <a href="/config/integrations/integration/security_smart">Configura</a></div></header>
   <div class="hero"><security-smart-console></security-smart-console><section id="overview" aria-label="Stato sensori"></section><div class="box" id="memory" hidden></div></div>
-  <p id="notice" role="status"></p><div id="live" class="box" hidden></div><div id="body"></div><div id="lan" hidden></div><div id="radio" hidden></div><div id="learning" hidden><div id="learnControls"></div><p role="status" class="warm" id="learnStatus"></p><div id="draft"></div><div id="learnRows"></div></div><div id="plan" hidden></div><div id="editor" hidden></div></main>`;
+  <p id="notice" role="status"></p><div id="live" class="box" hidden></div><div id="body"></div><div id="sensors" hidden></div><div id="lan" hidden></div><div id="radio" hidden></div><div id="learning" hidden><div id="learnControls"></div><p role="status" class="warm" id="learnStatus"></p><div id="draft"></div><div id="learnRows"></div></div><div id="plan" hidden></div><div id="editor" hidden></div></main>`;
   this.el=id=>this.shadowRoot.querySelector('#'+id);
   this.card=this.shadowRoot.querySelector('security-smart-console');
   this.card.setConfig?.({title:'Centrale',show_zones:false,diagnostics:false});
@@ -586,12 +588,110 @@ class SecuritySmart extends HTMLElement{
   try{
    const data=await this.h.callWS({type:'security_smart/dashboard'});
    if(this.request!==request)return;
-   if(this.data.zone_names!==data.zone_names&&!this.dirty)this.editing=false;if(this.data.revision!==data.revision&&!this.dirty)this.planning=false;this.data=data;this.error='';this.paint();
+   if(this.data.zone_names!==data.zone_names&&!this.dirty)this.editing=false;if(this.data.revision!==data.revision&&!this.dirty)this.planning=false;if(this.data.revision!==data.revision&&!this.dirty)this.sensorReady=false;
+   if(this.stream&&data.devices&&!data.devices.includes(this.stream))this.live(null);
+   if(this.data.devices&&JSON.stringify(data.devices)!==JSON.stringify(this.data.devices))this.card.load?.();
+   this.data=data;this.error='';this.paint();
   }catch{this.error='Dati aggiuntivi non disponibili. Verifica la versione del componente.';this.paint()}
   finally{if(this.request===request)this.request=null}
  }
+ sensorInfo(id){
+  const state=this.h.states[id],attr=state?.attributes||{},record=this.h.entities?.[id];
+  const area=record?.area_id||this.h.devices?.[record?.device_id]?.area_id;
+  const domain=id.split('.')[0],type=attr.device_class;
+  const auto=domain==='camera'||domain==='image'?'video':domain==='siren'?'siren':
+   domain!=='binary_sensor'?'other':fireClasses.includes(type)?'fire':
+   ['door','garage_door','window','opening'].includes(type)?'access':
+   ['motion','occupancy','presence'].includes(type)?'motion':type==='tamper'?'tamper':'other';
+  const meta=this.data.catalog?.[id]||{};
+  return {id,domain,auto,name:meta.name||attr.friendly_name||id,room:meta.room||this.h.areas?.[area]?.name||'',
+   role:meta.role&&meta.role!=='automatic'?meta.role:auto,meta,
+   suggested:auto!=='other'||domain==='lock'||['safety','vibration','moisture'].includes(type)}
+ }
+ sensorPage(){
+  const box=this.el('sensors');
+  box.hidden=this.tab!=='Sensori';
+  if(box.hidden||this.sensorReady||!this.data.devices)return;
+  this.sensorReady=true;
+  this.roles={automatic:'Automatico',access:'Accesso',motion:'Movimento',video:'Video',fire:'Antincendio',siren:'Sirena',tamper:'Manomissione',technical:'Tecnico',other:'Altro'};
+  box.innerHTML=`<article><h2>Sensori e periferiche</h2><p>Gestisci le entità di Security Smart. Le associazioni radio si gestiscono in Diagnostica.</p>
+   <div class="grid"><label>Cerca<input id="sQuery" type="search" placeholder="Nome, ambiente o ID"></label>
+   <label>Elenco<select id="sScope"><option value="selected">In uso</option><option value="suggested">Suggerite da aggiungere</option><option value="new">Tutte le aggiungibili</option></select></label>
+   <label>Ruolo<select id="sRole"><option value="">Tutti</option>${Object.entries(this.roles).slice(1).map(([v,n])=>`<option value="${v}">${n}</option>`).join('')}</select></label></div>
+   <div id="sForm"></div><p role="status" id="sStatus"></p><div id="sResults"></div></article>`;
+  for(const id of ['sQuery','sScope','sRole'])this.el(id).oninput=()=>this.sensorList();
+  this.sensorList()
+ }
+ sensorList(){
+  const selected=new Set(this.data.devices),scope=this.el('sScope').value,role=this.el('sRole').value,q=this.el('sQuery').value.trim().toLowerCase();
+  const ids=scope==='selected'?[...selected]:Object.keys(this.h.states).filter(k=>!selected.has(k)&&/^(binary_sensor|sensor|camera|image|siren|lock|event)\./.test(k));
+  const rows=ids.map(id=>this.sensorInfo(id)).filter(d=>(scope!=='suggested'||d.suggested)&&(!role||d.role===role)&&[d.name,d.room,d.id].join(' ').toLowerCase().includes(q))
+   .sort((a,b)=>a.room.localeCompare(b.room,'it')||a.name.localeCompare(b.name,'it'));
+  this.el('sResults').innerHTML=`<p class="muted">${rows.length} risultati · ${selected.size} in uso</p>`+rows.slice(0,100).map(d=>`<div class="line"><span><b>${esc(d.name)}</b><small>${esc(d.room||'Senza ambiente')} · ${this.roles[d.role]} · ${esc(d.id)}</small></span><button data-act="sensor-edit" data-id="${esc(d.id)}">${selected.has(d.id)?'Gestisci':'Aggiungi'}</button></div>`).join('')+(rows.length>100?'<p>Mostrati i primi 100. Restringi la ricerca per vedere gli altri.</p>':'')
+ }
+ sensorEdit(id){
+  if(this.dirty&&!confirm('Abbandonare le modifiche?'))return;
+  const d=this.sensorInfo(id),deps=this.data.dependencies?.[id]||[],existing=this.data.devices.includes(id);
+  this.sensorDraft={id,revision:this.data.revision,existing};
+  const form=this.el('sForm');
+  form.innerHTML=`<h2>${esc(d.name)}</h2><small>${esc(id)}</small><div class="grid">
+   <label>Nome locale<input maxlength="60" id="sName" value="${esc(d.meta.name)}" placeholder="${esc(d.name)}"></label>
+   <label>Ambiente<input id="sRoom" maxlength="60" list="sRooms" placeholder="${esc(d.room||'Es. Reception')}" value="${esc(d.meta.room)}"></label>
+   <datalist id="sRooms">${[...new Set(this.data.devices.map(k=>this.sensorInfo(k).room).filter(Boolean))].map(n=>`<option value="${esc(n)}"></option>`).join('')}</datalist>
+   <label>Ruolo<select id="sKind">${Object.entries(this.roles).map(([k,n])=>`<option value="${k}" ${k===(d.meta.role||'automatic')?'selected':''}>${n}${k==='automatic'?' · '+this.roles[d.auto]:''}</option>`).join('')}</select></label></div>
+   <p>Il ruolo organizza la vista. Le regole di allarme usano il tipo originale del sensore. I rilevatori di fumo, CO, gas o calore selezionati partecipano agli avvisi già configurati.</p>
+   ${deps.length?`<p class="warm">Prima di rimuovere, scollega da ${esc(deps.join(' · '))}</p>`:''}
+   <div class="line"><button class="save" data-act="sensor-save">${existing?'Salva':'Conferma aggiunta'}</button><button data-act="sensor-test">Simula evento</button><button data-act="sensor-cancel">Annulla</button>
+   ${existing?`<button class="red" data-act="sensor-remove" ${deps.length?'disabled':''}>Rimuovi da Security Smart</button>`:''}</div>`;
+  this.el('sStatus').textContent='';this.dirty=true;
+  form.scrollIntoView({block:'nearest'})
+ }
+ previewEvent(id){
+  const plan=this.data.plan||{},attr=this.h.states[id]?.attributes||{};
+  const notes=['Simulazione locale · evento attivo dopo la selezione. Nessun comando inviato.'];
+  if(fireClasses.includes(attr.device_class)){
+   notes.push('Evento antincendio nel registro.',plan.target?'Notifica configurata.':'Nessun destinatario configurato.')
+  }else if(id.startsWith('binary_sensor.')){
+   notes.push('Rilevazione nella plancia. Nessun allarme automatico sulla G30.');
+   const zones=(plan.links||[]).filter(l=>l.sensors.includes(id)).map(l=>l.zone);
+   const profiles=(plan.profiles||[]).filter(p=>p.zones.some(z=>zones.includes(z))).map(p=>p.name);
+   if(profiles.length)notes.push('Controlli aggiuntivi dei profili interessati: '+profiles.join(', '));
+   const checks=this.card.info?.checks||{};
+   for(const [mode,label] of [['away','Totale'],['home','Parziale'],['night','Notte']]){
+    if(checks[mode]?.includes(id))notes.push('Controllo di inserimento '+label+' non superato.')
+   }
+  }else notes.push('Solo monitoraggio. Nessuna azione automatica per questa entità.')
+  return notes.join(' ')
+ }
+ async sensorAction(act,id){
+  if(this.sensorBusy)return;
+  if(act==='sensor-edit')return this.sensorEdit(id);
+  const draft=this.sensorDraft;
+  if(!draft)return;
+  const status=this.el('sStatus'),remove=act==='sensor-remove';
+  if(act==='sensor-test'){
+   status.textContent=this.previewEvent(draft.id);return
+  }
+  if(act!=='sensor-cancel'){
+   const values=remove?null:{name:this.el('sName').value.trim(),room:this.el('sRoom').value.trim(),role:this.el('sKind').value};
+   if(remove&&!confirm('Rimuovere '+draft.id+' solo da Security Smart? Cesseranno monitoraggio e avvisi per questa entità. Home Assistant e la centrale restano invariati.'))return;
+   this.sensorBusy=true;
+   try{
+    await this.h.callWS({type:'security_smart/catalog',panel:this.cfg.panel,entity:draft.id,revision:draft.revision,values});
+   }catch(e){status.textContent=({linked:'Entità collegata. Verifica zone, controlli e contatti RF.',conflict:'Configurazione cambiata. Annulla e riapri la scheda.',missing:'Entità non più disponibile.'})[e.code]||'Salvataggio non riuscito.';return}
+   finally{this.sensorBusy=false}
+  }
+  this.dirty=false;this.sensorDraft=null;this.el('sForm').innerHTML='';
+  this.request=null;await this.load();this.card.load?.();
+  if(this.error||this.tab!=='Sensori')return;
+  this.el('sScope').value='selected';this.el('sQuery').value='';this.el('sRole').value='';
+  this.sensorList();this.el('sStatus').textContent=act==='sensor-cancel'?'':remove?'Entità rimossa da Security Smart.':'Entità salvata in Security Smart.'
+ }
  async action(b){
   const {act,tab,filter}=b.dataset;
+  if(this.sensorBusy)return;
+  if(act==='refresh'&&this.tab==='Sensori'&&!this.dirty)this.sensorReady=false;
+  if(act?.startsWith('sensor-'))return this.sensorAction(act,b.dataset.id);
   if(act==='diagnostics'){
    if(this.diagnostics&&['Radio G30','LAN G30','Apprendimento'].includes(this.tab)){
     if(this.dirty&&!confirm('Abbandonare le modifiche?'))return;
@@ -658,6 +758,7 @@ class SecuritySmart extends HTMLElement{
    if(this.dirty&&!confirm('Abbandonare le modifiche?'))return;this.dirty=false;this.planning=false;
    if(tab!=='Zone'){this.dirty=false;this.editing=false}
    if(this.tab==='Apprendimento'){this.clearDraft();this.guide=null}
+   this.sensorReady=false;this.sensorDraft=null;
    this.tab=tab||'Impianto';this.filter=filter||'Tutte';this.paint();
    if(this.tab==='Radio G30')this.radio();
    if(this.tab==='Apprendimento')this.observe();
@@ -698,18 +799,19 @@ class SecuritySmart extends HTMLElement{
  }
  paint(){
   if(!this.h||!this.cfg?.panel)return;
-  const {panel,devices=[]}=this.cfg,states=this.h.states,central=states[panel];
+  const {panel}=this.cfg,devices=this.data.devices||this.cfg.devices||[],states=this.h.states,central=states[panel];
   const dp=n=>Object.values(states).find(s=>s.attributes.centrale===panel&&s.attributes.dp===n);
   const a=dp(26),note=dp(101);
   const msg=s=>esc(missing(s)?s?.attributes.diagnosi||'Dato assente':s.state);
   this.el('memory').hidden=!this.diagnostics;
   this.el('memory').innerHTML=`<small>MEMORIA G30 · ULTIMI MESSAGGI</small><h2>DP 26 · Allarme memorizzato</h2>${msg(a)}<p><strong>Zona ${esc(a?.attributes.zona||'—')} ${esc(a?.attributes.nome_zona)}</strong></p><div class="line"><span>DP 101 · Notifica</span>${msg(note)}</div><small>La memoria può riferirsi a eventi precedenti.</small>`;
   const describe=id=>{
+   const local=this.sensorInfo(id);
    const s=states[id],dc=s?.attributes.device_class;
    const group=id.startsWith('camera.')?'Video':fireClasses.includes(dc)?'Antincendio':['door','window','opening','garage_door','motion','occupancy'].includes(dc)?'Accessi':'Altro';
    const level=missing(s)?'warn':s.state==='on'&&id.startsWith('binary_sensor.')?'alert':'';
    const text=!s?'Non disponibile':this.h.formatEntityState?.(s)||labels[s.state]||s.state;
-   return {id,name:s?.attributes.friendly_name||id,group,text,level,dc};
+   return {id,name:local.name,room:local.room,role:local.role,group,text,level,dc};
   };
   const data=devices.map(describe),lost=data.filter(d=>d.level==='warn'),active=data.filter(d=>d.level==='alert');
   const contacts=data.filter(d=>d.id.startsWith('binary_sensor.')&&['door','window','opening','garage_door'].includes(d.dc));
@@ -727,7 +829,7 @@ class SecuritySmart extends HTMLElement{
    <article class="${lost.length?'warn':''}"><div class="line"><b>Periferiche senza dati</b><strong>${lost.length}</strong></div>
    ${lost.length?`<p>${namesOf(lost.slice(0,5))}${lost.length>5?' e altre '+(lost.length-5):''}</p>`:'<small>Nessuna indisponibilità segnalata</small>'}</article>`;
   if(this.lastOverview!==overview){this.lastOverview=overview;this.el('overview').innerHTML=overview}
-  const tabs=['Impianto','Zone','Profili','Registro','Video','Antincendio'];
+  const tabs=['Impianto','Sensori','Ambienti','Zone','Profili','Registro','Video','Antincendio'];
   const filters=['Tutte','Aperti',...new Set(data.map(d=>d.group)),'Senza dati','Da verificare'];
   const rows=data.filter(d=>this.filter==='Tutte'||(this.filter==='Aperti'&&opened.includes(d))||this.filter===d.group||(this.filter==='Senza dati'&&d.level==='warn')||(this.filter==='Da verificare'&&d.level)).sort((a,b)=>Number(!!b.level)-Number(!!a.level));
   const tag=(k,t,selected)=>`<button data-${k}="${esc(t)}" aria-pressed="${selected===t}">${esc(t)}</button>`;
@@ -735,6 +837,7 @@ class SecuritySmart extends HTMLElement{
   const line=d=>`<div class="line ${d.level}"><span>${esc(d.name)}${this.diagnostics?'<small>'+esc(d.id)+'</small>':''}</span><strong>${esc(d.text)}</strong></div>`;
   let content='';
   if(this.tab==='Impianto')content=`<nav>${filters.map(f=>tag('filter',f,this.filter)).join('')}</nav><div class="grid">${rows.map(tile).join('')||'Nessuna periferica nella selezione.'}</div>`;
+  if(this.tab==='Ambienti')content=[...new Set(data.map(d=>d.room))].sort((a,b)=>a.localeCompare(b,'it')).map(room=>`<article><h2>${esc(room||'Senza ambiente')}</h2>${data.filter(d=>d.room===room).map(line).join('')}</article>`).join('')||'<p>Aggiungi le periferiche dalla scheda Sensori.</p>';
   if(this.tab==='Registro')content=`<h2>Eventi recenti</h2>${this.diagnostics?'<p class="muted">Dettagli tecnici inclusi</p>':''}${this.diagnostics?'<p class="muted">Monitor passivo della cache Tuya anche a centrale inserita. Gli orari indicano quando Home Assistant ha rilevato la variazione. Le zone proposte per orario sono ipotesi. La centrale può ripetere lo stesso messaggio senza aggiornare la memoria.</p>':'<p>Gli orari indicano quando Home Assistant ha rilevato gli eventi.</p>'}<div class="box">${this.data.rows.filter(r=>this.diagnostics||r.kind!=='passive').map(r=>{
    const time=new Date(r.time).toLocaleString('it-IT');
    const name=r.kind==='passive'?'DP '+r.dp+' · '+r.before+' → '+r.value:r.kind==='notice'?(this.diagnostics?'DP 101 · Notifica aggiornata':'Notifica della centrale'):['schedule','push'].includes(r.kind)?r.value:r.kind==='rf'?'Memoria RF aggiornata':r.kind==='fire'?describe(r.entity).name+' · '+(r.value==='on'?'Rilevazione':'Rientro'):'Centrale · '+(labels[r.value]||r.value);
@@ -753,6 +856,7 @@ class SecuritySmart extends HTMLElement{
     const danger=ds.some(d=>fireClasses.includes(d.dc)&&d.level==='alert');
     return `<article class="${danger?'alert':ds.some(d=>d.level==='warn')?'warn':''}"><b>${esc(lead.name)}</b>${live&&movement?'<p class="warm">Video disponibile · movimento senza dati</p>':''}${video?ds.filter(d=>d.id.startsWith('camera.')&&devices.includes(d.id)).map(d=>`<button data-act="live" data-id="${esc(d.id)}" ${d.level==='warn'?'disabled':''}>▶ Diretta · ${esc(d.name)}</button>`).join(''):''}${ds.map(line).join('')}</article>`}).join('')||'Nessun dispositivo associato.'}</div>`;
   }
+  this.sensorPage();
   this.lanForm();
   this.el('radio').hidden=this.tab!=='Radio G30';
   this.el('learning').hidden=this.tab!=='Apprendimento';

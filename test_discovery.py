@@ -16,3 +16,20 @@ for bad in ('1=a\n01=b','zona','00=','1234=test'):
     except ValueError:
         continue
     raise AssertionError(bad)
+
+from discovery import references, revise
+door="binary_sensor.door"
+camera="camera.a"
+cfg={"devices":[door,camera],"check_away":[door],"plan":{"links":[{"sensors":[door],"zone":"01","camera":camera}]},"pin_hash":"demo"}
+meta={"name":"Test","room":"Studio","role":"motion"}
+radio=[{"serial":2,"local":{"contact":door}}]
+assert len(references(cfg,radio)[door])==3
+new=revise(cfg,radio,"binary_sensor.motion",meta,True)
+assert new["pin_hash"]=="demo" and len(cfg["devices"])==2 and len(new["devices"])==3
+assert revise(new,radio,"binary_sensor.motion",None,False)["devices"]==cfg["devices"]
+assert revise(new,radio,"binary_sensor.motion",meta,False)["devices"]==new["devices"]
+for eid,values,exists in [(door,None,True),(camera,None,False),("switch.x",meta,True),("sensor.missing",meta,False),(door,{**meta,"role":"invalid"},True),(door,{**meta,"name":"x"*61},True)]:
+    try: revise(cfg,radio,eid,values,exists)
+    except ValueError: pass
+    else: raise AssertionError(eid)
+assert candidates([entity("binary_sensor.heat","heat")])==["binary_sensor.heat"]

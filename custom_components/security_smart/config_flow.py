@@ -27,6 +27,18 @@ async def form(flow, step, old, submitted):
             errors["base"] = "invalid_zones"
         else:
             data = {"devices": [], **submitted}
+            if step == "init" and previous.get("panel")==data["panel"]:
+                from uuid import uuid4
+                from .radio import inventory
+                from .discovery import references
+                if (flow.config_entry.options or flow.config_entry.data) != flow.original:
+                    return flow.async_abort(reason="linked")
+                data["catalog"]={k:v for k,v in previous.get("catalog",{}).items() if k in data["devices"]}
+                data["revision"]=uuid4().hex
+                links=references({**previous, **{k:data.get(k,[]) for k in ("check_home","check_away","check_night")},
+                    **{k:data.get(k) for k in ("alarm_source","notification_source")}},inventory(flow.hass))
+                if set(links).difference(data["devices"]):
+                    return flow.async_abort(reason="linked")
             if previous.get("plan") and previous.get("panel")==data["panel"]:
                 from uuid import uuid4
                 data["revision"]=uuid4().hex
@@ -88,4 +100,6 @@ class SecurityFlow(config_entries.ConfigFlow, domain=DOMAIN):
 class SecurityOptions(config_entries.OptionsFlowWithReload):
     async def async_step_init(self, user_input=None):
         current = self.config_entry.options or self.config_entry.data
+        if user_input is None or not hasattr(self,"original"):
+            self.original=current
         return await form(self, "init", current, user_input)

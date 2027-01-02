@@ -5,7 +5,7 @@ from uuid import uuid4
 import voluptuous as vol
 from homeassistant.components import websocket_api as ws
 from homeassistant.core import callback
-from homeassistant.helpers.event import async_track_time_interval,async_track_state_change_event
+from homeassistant.helpers.event import async_track_time_interval
 from .commands import KEY
 from .dashboard import DASH
 from .decoder import decode
@@ -111,8 +111,8 @@ def install(hass,entry,cfg):
         if new and old and new.attributes.get("device_class") in CONTACT:
             obs.contact(now,eid,old.state,new.state)
 
-    ids=[cfg["panel"]]+[d for d in cfg["devices"] if d.startswith("binary_sensor.")]
-    entry.async_on_unload(async_track_state_change_event(hass,ids,changed))
+    from .dashboard import track_selection
+    track_selection(hass,entry,cfg,changed,True)
     entry.async_on_unload(async_track_time_interval(hass,tick,timedelta(seconds=1)))
     entry.async_on_unload(lambda:hass.data.pop(MON,None))
 
