@@ -42,7 +42,7 @@ async def async_setup_entry(hass, entry):
     await panel_custom.async_register_panel(
         hass, frontend_url_path=PATH, webcomponent_name="security-smart-panel",
         sidebar_title="Security Smart", sidebar_icon="mdi:shield-home-outline",
-        module_url=URL + "?v=0.16.1", require_admin=True,
+        module_url=URL + "?v=0.17.0", require_admin=True,
         config={k: cfg[k] for k in ("panel","devices")},
     )
     try:
