@@ -71,3 +71,20 @@ p.rfGroup=1;assert.equal(p.archiveHTML(arch),'');
 p.tab='Registro';p.data.rows=[{kind:'rf',time:0,zone:'02',mode:'armed_home',since_arm:9},{kind:'passive',time:0,dp:39,before:'0',value:'1'}];p.paint();
 assert.match(p.el('body').innerHTML,/9 s dopo il cambio/);
 assert.match(p.el('body').innerHTML,/DP 39 · 0 → 1/);
+p.tab='Radio G30';
+p.inventory={supported:true,items:[]};
+p.drawRadio();
+const box=p.el('radio');
+const controls=Array.from(box.innerHTML.matchAll(/data-rf-read/g),()=>({disabled:false}));
+assert.equal(controls.length,3);
+box.querySelectorAll=selector=>selector==='[data-rf-read]'?controls:[];
+let requests=0;
+for(const mode of ['armed_away','armed_home','arming','pending','triggered','unknown','unavailable','disarmed']){
+ p.hass={states:{...states,'alarm.a':{state:mode,attributes:{}}},user:{is_admin:true},callWS(){requests++}};
+ assert.ok(controls.every(b=>b.disabled===(mode!=='disarmed')),mode);
+ if(mode!=='disarmed')for(const op of ['count','list','detail'])p.radio(op);
+}
+p.inventory.supported=false;
+p.hass=p.h;
+assert.ok(controls.every(b=>b.disabled));
+assert.equal(requests,0);
