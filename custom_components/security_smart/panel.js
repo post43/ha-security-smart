@@ -922,6 +922,46 @@ class SecuritySmart extends HTMLElement{
  row(num,name){
   this.el('list').insertAdjacentHTML('beforeend',`<div class="fields"><input aria-label="Numero zona" inputmode="numeric" maxlength="3" placeholder="01" value="${esc(num)}"><input aria-label="Nome zona" maxlength="60" placeholder="Nome zona" value="${esc(name)}"><button data-act="remove" aria-label="Rimuovi zona">×</button></div>`);
  }
+ fireView(data){
+  const kinds={smoke:'Fumo',carbon_monoxide:'Monossido di carbonio',gas:'Gas',heat:'Calore'};
+  const events={on:'Rilevazione',off:'Rientro',lost:'Dati interrotti',restored_on:'Dati ripristinati · allarme attivo',restored_off:'Dati ripristinati · nessun allarme segnalato'};
+  const items=data.filter(d=>d.id.startsWith('binary_sensor.')&&(this.data.detectors?.[d.id]||fireClasses.includes(d.dc)));
+  const rows=this.data.rows.filter(r=>r.kind==='fire');
+  const stamp=r=>esc(new Date(r.time).toLocaleString('it-IT'));
+  const cards=items.map(d=>{
+   const info=this.data.detectors?.[d.id], state=this.h.states[d.id],value=state?.state;
+   const alarm=value==='on',lost=!['on','off'].includes(value);
+   let fault=false,partial=false;
+   const health=(info?.health||[]).map(({id,kind})=>{
+    const s=this.h.states[id],binary=id.startsWith('binary_sensor.');
+    const label={battery:binary?'Batteria scarica':'Batteria',problem:'Guasto',tamper:'Manomissione',connectivity:'Connessione',signal_strength:'Segnale'}[kind];
+    const absent=missing(s)||(binary&&!['on','off'].includes(s.state));
+    const bad=!absent&&binary&&s.state===(kind==='connectivity'?'off':'on');
+    fault ||= bad;partial ||= absent;
+    const text=absent?'Dato assente':binary?(kind==='connectivity'?(bad?'Assente':'Presente'):(bad?'Sì':'No')):this.h.formatEntityState?.(s)||[s.state,s.attributes.unit_of_measurement].filter(Boolean).join(' ');
+    return `<div class="line ${bad||absent?'warn':''}"><span>${label}</span><strong>${esc(text)}</strong></div>`
+   }).join('');
+   const last=rows.find(r=>r.entity===d.id&&['on','restored_on'].includes(r.value));
+   const name=d.room||d.name;
+   const level=alarm?'alert':lost||fault||partial?'warn':'';
+   return {alarm,lost,fault,partial,name,html:`<article class="${level}"><small>${kinds[info?.kind||d.dc]} · ${esc(name)}</small><b>${esc(d.name)}</b>
+    <strong>${alarm?'Allarme attivo':lost?'Stato sconosciuto':'Nessun allarme segnalato'}</strong>
+    ${this.diagnostics?`<small>${esc(d.id)}</small>`:''}
+    ${health||'<p class="muted">Diagnostica del dispositivo non disponibile</p>'}
+    <p>${last?'Ultimo allarme osservato · '+stamp(last):'Nessun allarme nello storico disponibile'}</p></article>`}
+  });
+  const active=cards.filter(c=>c.alarm),lost=cards.filter(c=>c.lost),faults=cards.filter(c=>c.fault||c.partial);
+  const title=active.length?'Allarme attivo':lost.length?'Stato incompleto':faults.length?'Diagnostica da verificare':cards.length?'Nessun allarme segnalato':'Nessuna sorgente configurata';
+  const notice=`<article class="${active.length?'alert':lost.length||faults.length?'warn':''}"><small>ANTINCENDIO · INDIPENDENTE DALLA G30</small><h2>${title}</h2>
+   <div class="line"><span>Ingressi monitorati</span><strong>${cards.length}</strong></div>
+   <div class="line"><span>Allarmi attivi</span><strong>${active.length}</strong></div>
+   <div class="line"><span>Stato sconosciuto</span><strong>${lost.length}</strong></div>
+   <div class="line"><span>Diagnostica da verificare</span><strong>${faults.length}</strong></div>
+   <p>${this.data.plan?.target?'Notifiche Companion configurate in Profili':'Notifiche Companion non configurate'}</p>
+   <small>Gli avvisi sono previsti al passaggio da inattivo ad attivo. Un allarme già presente alla riconnessione appare qui senza nuovo invio. La plancia dipende dai dati di Home Assistant.</small></article>`;
+  const history=rows.slice(0,20).map(r=>`<div class="line"><time>${stamp(r)}</time><span>${esc(this.sensorInfo(r.entity).name)}</span><b>${esc(events[r.value]||r.value)}</b></div>`).join('');
+  return notice+`<div class="grid">${cards.sort((a,b)=>Number(b.alarm)-Number(a.alarm)||Number(b.lost)-Number(a.lost)).map(c=>c.html).join('')}</div><h2>Ultimi eventi antincendio</h2><div class="box">${history||'Nessun evento nel registro'}</div>`
+ }
  sectorNames(ids=[],code){
   return (this.data.sectors||[]).filter(s=>(code&&s.radio.includes(code))||s.members.some(id=>ids.includes(id))).map(s=>s.name).join(' · ')
  }
@@ -1026,11 +1066,12 @@ class SecuritySmart extends HTMLElement{
   if(this.tab==='Ambienti')content=[...new Set(data.map(d=>d.room))].sort((a,b)=>a.localeCompare(b,'it')).map(room=>`<article><h2>${esc(room||'Senza ambiente')}</h2>${data.filter(d=>d.room===room).map(line).join('')}</article>`).join('')||'<p>Aggiungi le periferiche dalla scheda Sensori.</p>';
   if(this.tab==='Registro')content=`<h2>Eventi recenti</h2>${this.diagnostics?'<p class="muted">Dettagli tecnici inclusi</p>':''}${this.diagnostics?'<p class="muted">Monitor passivo della cache Tuya anche a centrale inserita. Gli orari indicano quando Home Assistant ha rilevato la variazione. Le zone proposte per orario sono ipotesi. La centrale può ripetere lo stesso messaggio senza aggiornare la memoria.</p>':'<p>Gli orari indicano quando Home Assistant ha rilevato gli eventi.</p>'}<div class="box">${this.data.rows.filter(r=>this.diagnostics||r.kind!=='passive').map(r=>{
    const time=new Date(r.time).toLocaleString('it-IT');
-   const name=r.kind==='hybrid'?((r.simulation||r.value==='test'?'Prova · ':'')+({pre:'Preallarme · ',expired:'Conferma scaduta · ',alarm:'Allarme locale · '}[r.value]||''))+(r.name||r.entity):r.kind==='passive'?'DP '+r.dp+' · '+r.before+' → '+r.value:r.kind==='notice'?(this.diagnostics?'DP 101 · Notifica aggiornata':'Notifica della centrale'):['schedule','push','output'].includes(r.kind)?r.value:r.kind==='rf'?'Memoria RF aggiornata':r.kind==='fire'?describe(r.entity).name+' · '+(r.value==='on'?'Rilevazione':'Rientro'):'Centrale · '+(labels[r.value]||r.value);
+   const name=r.kind==='hybrid'?((r.simulation||r.value==='test'?'Prova · ':'')+({pre:'Preallarme · ',expired:'Conferma scaduta · ',alarm:'Allarme locale · '}[r.value]||''))+(r.name||r.entity):r.kind==='passive'?'DP '+r.dp+' · '+r.before+' → '+r.value:r.kind==='notice'?(this.diagnostics?'DP 101 · Notifica aggiornata':'Notifica della centrale'):['schedule','push','output'].includes(r.kind)?r.value:r.kind==='rf'?'Memoria RF aggiornata':r.kind==='fire'?describe(r.entity).name+' · '+(({on:'Rilevazione',off:'Rientro',lost:'Dati interrotti',restored_on:'Dati ripristinati · allarme attivo',restored_off:'Dati ripristinati · nessun allarme segnalato'}[r.value]||r.value)):'Centrale · '+(labels[r.value]||r.value);
    const zoneDetail=r.ambiguous?'Segnalazioni multiple':r.zone?(r.kind==='rf'?'Zona ':'Possibile zona ')+r.zone+' '+(r.name||''):r.value==='triggered'?'Zona non identificata':'';
    const detail=[this.sectorNames(r.sources||[r.entity],r.kind==='rf'?r.zone:null),r.snapshot?'Scatto salvato · '+(r.camera||''):'',zoneDetail,r.mode?(labels[r.mode]||r.mode):'',this.diagnostics&&r.since_arm!=null?r.since_arm+' s dopo il cambio di modalità':''].filter(Boolean).join(' · ');
    return `<div class="line"><time>${esc(time)}</time><span>${esc(name)}</span><b>${esc(detail)}</b></div>`}).join('')||'Nessun evento registrato da questa versione.'}</div>`;
-  if(this.tab==='Video'||this.tab==='Antincendio'){
+  if(this.tab==='Antincendio')content=this.fireView(data);
+  if(this.tab==='Video'){
    const video=this.tab==='Video',groups=this.data.groups.filter(g=>g.kind===(video?'video':'fire'));
    const known=new Set(groups.flatMap(g=>g.ids));
    for(const d of data)if(d.group===this.tab&&!known.has(d.id))groups.push({ids:[d.id]});

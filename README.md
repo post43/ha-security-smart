@@ -1,4 +1,13 @@
-# Security Smart G30 · 0.24.0
+# Security Smart G30 · 0.25.0
+
+## 0.25.0
+
+**Antincendio** mostra gli ingressi selezionati per fumo, CO, gas e calore anche con G30 disinserita. Per ogni ingresso indica ambiente, stato e ultimo allarme osservato, con gli ultimi 20 eventi del registro condiviso. Il conteggio riguarda ingressi, anche quando più ingressi appartengono allo stesso dispositivo.
+
+- Batteria, segnale, connessione, guasto e manomissione sono letti dalle entità diagnostiche abilitate e visibili dello stesso dispositivo, se esposte con classi standard. Nessuna soglia arbitraria sulla percentuale. Se manca la diagnostica, la scheda lo indica.
+- La perdita di dati viene distinta dal rientro. Un allarme già presente all’avvio è visibile nello stato corrente. Se torna il collegamento con allarme attivo, il registro indica il ripristino dei dati. Nessun nuovo invio alla riconnessione.
+- Le notifiche Companion mantengono il destinatario di Profili e scattano solo al passaggio osservato da inattivo ad attivo. Nessuna modifica alle sirene o alle regole intrusione. La plancia è un supporto informativo e dipende dai dati ricevuti.
+- Dopo l’aggiornamento riavvia Core e ricarica la plancia.
 
 ## 0.24.0
 
@@ -10,7 +19,6 @@
 
 ## Prossime versioni
 
-- 0.25 · Gestione antincendio avanzata
 - 0.26 · Programmazione, anomalie e supervisione
 - 1.0 · Consolidamento, sicurezza e interfaccia definitiva
 

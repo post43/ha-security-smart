@@ -10,6 +10,7 @@ from homeassistant.helpers.storage import Store
 from .commands import KEY
 from .discovery import zones
 from .journal import Journal, BAD
+from .fire import classify, telemetry, transition
 
 DASH = "security_smart_dashboard"
 
@@ -165,11 +166,13 @@ async def start(hass, entry, cfg):
                 save()
                 if after=="triggered" and KEY in hass.data:
                     hass.async_create_task(notify(hass.data[KEY],log.rows[0]))
-        elif before not in BAD and after in {"on","off"} and before!=after and new.attributes.get("device_class") in ("smoke","carbon_monoxide","gas","heat"):
-            log.append("fire",after,entity=new.entity_id)
-            if after=="on" and KEY in hass.data:
-                hass.async_create_task(notify(hass.data[KEY],None,new))
-            save()
+        elif classify(event.data["entity_id"], new, None) or classify(event.data["entity_id"], old, None):
+            change = transition(before, after)
+            if change:
+                log.append("fire", change, entity=event.data["entity_id"])
+                if change == "on" and KEY in hass.data:
+                    hass.async_create_task(notify(hass.data[KEY], None, new))
+                save()
 
         elif new and hass.is_running and KEY in hass.data:
             current=hass.data[KEY]
@@ -235,6 +238,18 @@ def groups(hass, devices):
     return list(result.values())
 
 
+def detector_data(hass, devices):
+    reg = er.async_get(hass)
+    result = {}
+    for eid in devices:
+        entry = reg.async_get(eid)
+        kind = classify(eid, hass.states.get(eid), entry)
+        if kind:
+            items = er.async_entries_for_device(reg, entry.device_id) if entry and entry.device_id else []
+            result[eid] = {"kind": kind, "health": telemetry(items, hass.states.get)}
+    return result
+
+
 @ws.websocket_command({vol.Required("type"):"security_smart/dashboard"})
 @ws.require_admin
 @ws.async_response
@@ -247,7 +262,7 @@ async def dashboard(hass,connection,msg):
     from .discovery import references
     from .radio import inventory
     _, log,_=hass.data[DASH]
-    connection.send_result(msg["id"],dict(rows=log.rows,sectors=cfg.get("sectors",[]),outputs=output_choices(hass,cfg),hybrid=cfg.get("hybrid",{}),devices=cfg["devices"],catalog=cfg.get("catalog",{}),dependencies=references(cfg,inventory(hass)),plan=plan(cfg),revision=cfg.get("revision",""),targets=targets(hass),groups=groups(hass,cfg["devices"]),
+    connection.send_result(msg["id"],dict(rows=log.rows,detectors=detector_data(hass,cfg["devices"]),sectors=cfg.get("sectors",[]),outputs=output_choices(hass,cfg),hybrid=cfg.get("hybrid",{}),devices=cfg["devices"],catalog=cfg.get("catalog",{}),dependencies=references(cfg,inventory(hass)),plan=plan(cfg),revision=cfg.get("revision",""),targets=targets(hass),groups=groups(hass,cfg["devices"]),
         zone_names=cfg.get("zone_names",""),panel=cfg["panel"]))
 
 
