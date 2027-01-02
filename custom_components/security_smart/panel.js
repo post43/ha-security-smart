@@ -608,6 +608,17 @@ class SecuritySmart extends HTMLElement{
    role:meta.role&&meta.role!=='automatic'?meta.role:auto,meta,
    suggested:auto!=='other'||domain==='lock'||['safety','vibration','moisture'].includes(type)}
  }
+ videoStatus(ds){
+  const outputs=this.data.outputs||{};
+  const timed=ds.some(d=>outputs.timed?.includes(d.id)),native=ds.some(d=>outputs.siren?.includes(d.id));
+  const signals=ds.filter(d=>d.id.startsWith('binary_sensor.')&&['motion','occupancy','presence'].includes(d.dc));
+  const rows=signals.map(d=>{
+   const st=this.h.states[d.id],label=/person|human|persona|uman[oa]/i.test(d.id+' '+d.name)?'Possibile rilevamento persona':'Movimento o presenza';
+   const last=st?.last_changed?new Date(st.last_changed).toLocaleString('it-IT'):'—';
+   return `<p>${label} · ${missing(st)?'senza dati':st.state==='on'?'attivo':'inattivo'}<small>Ultimo cambio di stato · ${esc(last)}</small></p>`
+  });
+  return `<small>Sirena · ${native?'durata nativa':timed?'timer locale disponibile':'nessuna compatibile selezionata'}</small>`+(rows.join('')||'<small>Nessun sensore di movimento o presenza selezionato</small>')
+ }
  outputForm(i,rule){
   const outputs=rule?.outputs||{},available=this.data.outputs||{};
   const field=(key,label)=>{
@@ -615,12 +626,17 @@ class SecuritySmart extends HTMLElement{
    const options=[...new Set([...choices,...(current?[current]:[])])];
    return `<label>${label}<select style="display:block;width:100%;margin-bottom:10px" id="o${key}${i}"><option value="">Nessuna</option>${options.map(id=>`<option value="${esc(id)}" ${id===current?'selected':''}>${esc(this.h.states[id]?.attributes.friendly_name||id)}${choices.includes(id)?'':' · non disponibile'}</option>`).join('')}</select></label>`
   };
-  return `<details><summary>Azioni · ${Object.keys(outputs).filter(k=>k!=='seconds').length}</summary>
-   <p>In Prova le azioni sono solo simulate. In Allarme locale le luci restano accese. Gli script eseguono le loro azioni configurate.</p>
+  return `<details><summary>Azioni · ${Object.keys(outputs).filter(k=>!['seconds','light_seconds'].includes(k)).length}</summary>
+   <p>In Prova le azioni sono solo simulate. Le luci di preallarme restano accese. Il timer locale richiede Home Assistant e rete attivi. Gli script eseguono le loro azioni configurate.</p>
    <h3>Preallarme</h3><small>Abilita Preallarme in Ritardi, conferma e pausa.</small>
    ${field('pre_notify','Notifica')}${field('pre_light','Luce')}
-   <h3>Allarme locale</h3>${field('notify','Notifica alternativa a Profili')}${field('light','Luce')}${field('siren','Sirena a tempo')}
-   ${available.siren?.length?`<label>Durata sirena (1–120 s)<input type="number" min="1" max="120" id="oseconds${i}" value="${outputs.seconds||15}"></label>`:'<small>Nessuna sirena selezionata con durata regolabile.</small>'}
+   <h3>Allarme locale</h3>${field('notify','Notifica alternativa a Profili')}${field('camera','Foto successiva all’allarme')}
+   <small>Scatto nei media locali accessibili agli utenti autorizzati. Con notifica attiva viene inviato anche al telefono. Evita aree sensibili.</small>
+   ${field('light','Luce o illuminatore')}
+   <label>Spegnimento luce (0–300 s, 0 lascia accesa)<input type="number" min="0" max="300" id="olighttime${i}" value="${outputs.light_seconds||0}"></label>
+   ${field('siren','Sirena con durata nativa')}${field('timed','Sirena Imou con timer di Home Assistant')}
+   <small>Se Core o la rete si interrompono la sirena con timer locale può restare attiva. Usa una sola sirena.</small>
+   ${(available.siren?.length||available.timed?.length||outputs.timed||outputs.siren)?`<label>Durata sirena (1–120 s)<input type="number" min="1" max="120" id="oseconds${i}" value="${outputs.seconds||15}"></label>`:'<small>Nessuna sirena selezionata con durata regolabile.</small>'}
    ${field('script','Script Home Assistant')}
   </details>`
  }
@@ -677,14 +693,20 @@ class SecuritySmart extends HTMLElement{
    if(group){r.group=group;extra.push('gruppo '+group)}
    if(this.el('pre'+i).checked){r.pre=true;extra.push('preallarme')}
    const outputs={};
-   for(const [key,label] of [['pre_notify','avviso preventivo'],['pre_light','luce preventiva'],['notify','notifica'],['light','luce'],['siren','sirena'],['script','script']]){
+   for(const [key,label] of [['pre_notify','avviso preventivo'],['pre_light','luce preventiva'],['notify','notifica'],['light','luce'],['camera','foto'],['timed','sirena Imou con timer locale'],['siren','sirena'],['script','script']]){
     const target=this.el('o'+key+i)?.value;
     if(!target)continue;
     if(key.startsWith('pre_')&&!r.pre){out.textContent=name+' · Abilita il preallarme o rimuovi le azioni preventive';return}
     if(key==='notify'&&push){out.textContent=name+' · Scegli la notifica di Profili oppure quella alternativa';return}
     outputs[key]=target;
     extra.push((action==='test'?'simulazione ':'')+label+' '+target);
-    if(key==='siren'){
+    if(key==='siren'&&outputs.timed){out.textContent=name+' · Scegli una sola sirena';return}
+    if(key==='light'){
+     const secs=Number(this.el('olighttime'+i)?.value||0);
+     if(!Number.isInteger(secs)||secs<0||secs>300){out.textContent=name+' · Durata luce da 0 a 300 secondi';return}
+     if(secs){outputs.light_seconds=secs;extra.push('luce '+secs+' s')}
+    }
+    if(key==='siren'||key==='timed'){
      const seconds=Number(this.el('oseconds'+i)?.value??this.data.hybrid?.[id]?.outputs?.seconds);
      if(!Number.isInteger(seconds)||seconds<1||seconds>120){out.textContent=name+' · Durata sirena da 1 a 120 secondi';return}
      outputs.seconds=seconds;extra.push(seconds+' s')
@@ -708,7 +730,7 @@ class SecuritySmart extends HTMLElement{
   if(!confirm('Sostituire le regole di intrusione? Le modifiche valgono anche a centrale inserita e annullano le attese delle regole o dei gruppi modificati. '+report))return;
   this.sensorBusy=true;
   try{
-   const result=await this.h.callWS({type:'security_smart/hybrid',format:22,panel:this.cfg.panel,revision:this.ruleRevision,rules});
+   const result=await this.h.callWS({type:'security_smart/hybrid',format:23,panel:this.cfg.panel,revision:this.ruleRevision,rules});
    this.request=null;this.data.hybrid=rules;this.data.revision=this.ruleRevision=result.revision;
    this.dirty=false;this.card.load?.();this.ruleReady=false;this.rulePage();this.el('ruleStatus').textContent='Regole salvate · '+report;await this.load()
   }catch(e){out.textContent=e.code==='conflict'?'Configurazione cambiata. Aggiorna e annulla la bozza.':'Salvataggio non riuscito. Controlla sensori e destinatario.'}
@@ -955,7 +977,7 @@ class SecuritySmart extends HTMLElement{
    const time=new Date(r.time).toLocaleString('it-IT');
    const name=r.kind==='hybrid'?((r.simulation||r.value==='test'?'Prova · ':'')+({pre:'Preallarme · ',expired:'Conferma scaduta · ',alarm:'Allarme locale · '}[r.value]||''))+(r.name||r.entity):r.kind==='passive'?'DP '+r.dp+' · '+r.before+' → '+r.value:r.kind==='notice'?(this.diagnostics?'DP 101 · Notifica aggiornata':'Notifica della centrale'):['schedule','push','output'].includes(r.kind)?r.value:r.kind==='rf'?'Memoria RF aggiornata':r.kind==='fire'?describe(r.entity).name+' · '+(r.value==='on'?'Rilevazione':'Rientro'):'Centrale · '+(labels[r.value]||r.value);
    const zoneDetail=r.ambiguous?'Segnalazioni multiple':r.zone?(r.kind==='rf'?'Zona ':'Possibile zona ')+r.zone+' '+(r.name||''):r.value==='triggered'?'Zona non identificata':'';
-   const detail=[zoneDetail,r.mode?(labels[r.mode]||r.mode):'',this.diagnostics&&r.since_arm!=null?r.since_arm+' s dopo il cambio di modalità':''].filter(Boolean).join(' · ');
+   const detail=[r.snapshot?'Scatto salvato · '+(r.camera||''):'',zoneDetail,r.mode?(labels[r.mode]||r.mode):'',this.diagnostics&&r.since_arm!=null?r.since_arm+' s dopo il cambio di modalità':''].filter(Boolean).join(' · ');
    return `<div class="line"><time>${esc(time)}</time><span>${esc(name)}</span><b>${esc(detail)}</b></div>`}).join('')||'Nessun evento registrato da questa versione.'}</div>`;
   if(this.tab==='Video'||this.tab==='Antincendio'){
    const video=this.tab==='Video',groups=this.data.groups.filter(g=>g.kind===(video?'video':'fire'));
@@ -965,9 +987,10 @@ class SecuritySmart extends HTMLElement{
     const ds=g.ids.map(describe),lead=ds.find(d=>d.group===this.tab)||ds[0];
     if(!lead)return '';
     const live=ds.some(d=>d.id.startsWith('camera.')&&!missing(states[d.id]));
+    const capabilities=video?this.videoStatus(ds):'';
     const movement=ds.some(d=>d.dc==='motion'&&d.level==='warn'||d.id.endsWith('_movimento')&&d.level==='warn');
     const danger=ds.some(d=>fireClasses.includes(d.dc)&&d.level==='alert');
-    return `<article class="${danger?'alert':ds.some(d=>d.level==='warn')?'warn':''}"><b>${esc(lead.name)}</b>${live&&movement?'<p class="warm">Video disponibile · movimento senza dati</p>':''}${video?ds.filter(d=>d.id.startsWith('camera.')&&devices.includes(d.id)).map(d=>`<button data-act="live" data-id="${esc(d.id)}" ${d.level==='warn'?'disabled':''}>▶ Diretta · ${esc(d.name)}</button>`).join(''):''}${ds.map(line).join('')}</article>`}).join('')||'Nessun dispositivo associato.'}</div>`;
+    return `<article class="${danger?'alert':ds.some(d=>d.level==='warn')?'warn':''}"><b>${esc(lead.name)}</b>${capabilities}${live&&movement?'<p class="warm">Video disponibile · movimento senza dati</p>':''}${video?ds.filter(d=>d.id.startsWith('camera.')&&devices.includes(d.id)).map(d=>`<button data-act="live" data-id="${esc(d.id)}" ${d.level==='warn'?'disabled':''}>▶ Diretta · ${esc(d.name)}</button>`).join(''):''}${ds.map(line).join('')}</article>`}).join('')||'Nessun dispositivo associato.'}</div>`;
   }
   this.rulePage();this.sensorPage();
   this.lanForm();

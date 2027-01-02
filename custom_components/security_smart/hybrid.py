@@ -117,18 +117,24 @@ class Engine:
 
 
 def validate_outputs(outputs, choices, previous):
-    if not isinstance(outputs, dict) or set(outputs)-{"pre_notify","pre_light","notify","light","siren","seconds","script"}:
+    if not isinstance(outputs, dict) or set(outputs)-{"pre_notify","pre_light","notify","light","siren","seconds","script","camera","timed","light_seconds"}:
         raise ValueError
     for key,value in outputs.items():
+        if key=="light_seconds":
+            if type(value) is not int or not 1<=value<=300 or not outputs.get("light"):
+                raise ValueError
+            continue
         if key=="seconds":
-            if type(value) is not int or not 1<=value<=120 or not outputs.get("siren"):
+            if type(value) is not int or not 1<=value<=120 or not (outputs.get("siren") or outputs.get("timed")):
                 raise ValueError
             continue
         domain=key.removeprefix("pre_")
         if not isinstance(value,str) or not value or value not in choices.get(domain,()):
             if previous.get(key)!=value or not isinstance(value,str) or not value:
                 raise ValueError
-    if "siren" in outputs and "seconds" not in outputs:
+    if "timed" in outputs and "siren" in outputs:
+        raise ValueError
+    if ("siren" in outputs or "timed" in outputs) and "seconds" not in outputs:
         raise ValueError
 
 
@@ -143,10 +149,15 @@ def commands(rule, event, name):
     if prefix+"notify" in out:
         tasks.append(("notify",out[prefix+"notify"],{"title":"Security Smart · "+("Preallarme" if pre else "Allarme locale"),"message":name}))
     if prefix+"light" in out:
-        tasks.append(("light","turn_on",{"entity_id":out[prefix+"light"]}))
+        payload={"entity_id":out[prefix+"light"]}
+        if not pre and out.get("light_seconds"):
+            payload["timer"]=out["light_seconds"]
+        tasks.append(("light","turn_on",payload))
     if not pre:
         if "siren" in out:
             tasks.append(("siren","turn_on",{"entity_id":out["siren"],"duration":out["seconds"]}))
+        if "timed" in out:
+            tasks.append(("siren","turn_on",{"entity_id":out["timed"],"timer":out["seconds"]}))
         if "script" in out:
             tasks.append(("script","turn_on",{"entity_id":out["script"]}))
     return tasks

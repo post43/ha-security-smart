@@ -46,6 +46,20 @@ async def start(hass, entry, cfg):
         log.append("output",text)
         save()
 
+    from .video import Timers, photo
+    from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+    timers=Timers(Store(hass,1,"security_smart.timers."+entry.entry_id,private=True),
+                  hass.services.async_call,report)
+    await timers.restore()
+    hass.data[DASH+"_timers"]=timers
+    entry.async_on_unload(lambda:hass.data.pop(DASH+"_timers",None))
+
+    async def shutdown(_):
+        timers.closed=True
+        await timers.stop(True)
+
+    entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP,shutdown))
+
     async def stop_siren(eid,token):
         if owned.get(eid)!=token:
             return
@@ -61,11 +75,20 @@ async def start(hass, entry, cfg):
         eid=data.get("entity_id",service)
         if not state or state.state!=mode or hass.data.get(KEY) is not current or not hass.is_running:
             return report("Azione annullata · "+eid)
-        if eid not in output_choices(hass,current)[domain]:
+        key="timed" if domain=="siren" and "timer" in data else domain
+        if eid not in output_choices(hass,current)[key]:
             return report("Destinazione non disponibile · "+eid)
         device=hass.states.get(eid) if domain!="notify" else None
         if domain!="notify" and (not device or device.state in BAD):
             return report("Entità senza dati · "+eid)
+        if "timer" in data:
+            def valid():
+                control=hass.states.get(panel)
+                device=hass.states.get(eid)
+                return (hass.is_running and current is hass.data.get(KEY) and control and control.state==mode
+                        and device and device.state=="off")
+            await timers.start(eid,data["timer"],valid)
+            return
         if domain=="siren":
             if device.state!="off" or owned.get(eid,0)>monotonic():
                 return report("Sirena occupata · "+eid)
@@ -76,6 +99,17 @@ async def start(hass, entry, cfg):
             report("Richiesta eseguita · "+eid)
         except Exception:
             report("Richiesta non confermata · "+eid)
+
+    def queue_photo(current,mode,rule,name,row):
+        out=rule.get("outputs",{})
+        camera=out.get("camera")
+        if not camera or camera not in current["devices"] or rule["action"]!="alarm":
+            return
+        def valid():
+            central=hass.states.get(panel)
+            return (hass.is_running and current is hass.data.get(KEY) and central and central.state==mode)
+        target=out.get("notify") or (plan(current)["target"] if rule["push"] else "")
+        hass.async_create_task(photo(hass,entry.entry_id,camera,target,name,valid,report,row,save))
 
     def process(source=None):
         current=hass.data.get(KEY)
@@ -99,12 +133,15 @@ async def start(hass, entry, cfg):
                 hass.async_create_task(run_output(current,mode,domain,service,data))
             if action=="alarm":
                 hass.bus.async_fire("security_smart_intrusion",dict(row))
+                queue_photo(current,mode,rules[ids[0]],name,row)
                 target=plan(current)["target"]
                 if rules[ids[0]]["push"] and target.startswith("mobile_app_"):
                     hass.async_create_task(push(target,name))
 
     @callback
     def tick(_):
+        if timers.due() and not timers.lock.locked():
+            hass.async_create_task(timers.stop())
         for eid,deadline in list(owned.items()):
             if monotonic()>=deadline:
                 owned.pop(eid,None)
@@ -119,6 +156,7 @@ async def start(hass, entry, cfg):
         before, after = old.state if old else None, new.state if new else None
         if event.data["entity_id"] == panel:
             if after=="disarmed":
+                hass.async_create_task(timers.stop(True))
                 for eid,deadline in list(owned.items()):
                     if deadline>monotonic():
                         hass.async_create_task(stop_siren(eid,deadline))
@@ -307,7 +345,7 @@ async def save_hybrid(hass,connection,msg):
     except ValueError:
         return connection.send_error(msg["id"],"invalid","Verifica sensori e destinatario")
     previous=cfg.get("hybrid",{})
-    if msg.get("format")!=22 and any(set(r)-{"modes","action","push"} for r in previous.values()):
+    if msg.get("format")!=23 and any(set(r)-{"modes","action","push"} for r in previous.values()):
         return connection.send_error(msg["id"],"conflict","Aggiorna la plancia")
     engine=hass.data[DASH+"_engine"]
     for eid in set(previous)|set(msg["rules"]):
@@ -327,11 +365,18 @@ def output_choices(hass,cfg):
     from .automation import targets
     required=int(SirenEntityFeature.TURN_ON | SirenEntityFeature.TURN_OFF | SirenEntityFeature.DURATION)
     sirens=[]
+    timed=[]
+    registry=er.async_get(hass)
+    basic=int(SirenEntityFeature.TURN_ON | SirenEntityFeature.TURN_OFF)
     for eid in cfg["devices"]:
         if not eid.startswith("siren."):
             continue
         state=hass.states.get(eid)
         if state and (state.attributes.get("supported_features",0) or 0)&required==required:
             sirens.append(eid)
-    return {"siren":sirens,"light":sorted(hass.states.async_entity_ids("light")),
+        elif state and (state.attributes.get("supported_features",0) or 0)&basic==basic:
+            record=registry.async_get(eid)
+            if record and record.platform in ("imou_life","imou_life_official","imou"):
+                timed.append(eid)
+    return {"siren":sirens,"timed":timed,"camera":[d for d in cfg["devices"] if d.startswith("camera.")],"light":sorted(hass.states.async_entity_ids("light")),
             "script":sorted(hass.states.async_entity_ids("script")),"notify":targets(hass)}

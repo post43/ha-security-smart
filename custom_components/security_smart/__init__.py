@@ -44,7 +44,7 @@ async def async_setup_entry(hass, entry):
     await panel_custom.async_register_panel(
         hass, frontend_url_path=PATH, webcomponent_name="security-smart-panel",
         sidebar_title="Security Smart", sidebar_icon="mdi:shield-home-outline",
-        module_url=URL + "?v=0.22.0", require_admin=True,
+        module_url=URL + "?v=0.23.0", require_admin=True,
         config={k: cfg[k] for k in ("panel","devices")},
     )
     try:
@@ -67,6 +67,10 @@ async def async_unload_entry(hass, entry):
         return False
     from .dashboard import DASH
     from .radio import RADIO, snapshot
+    timers=hass.data.get(DASH+"_timers")
+    if timers:
+        timers.closed=True
+        await timers.stop(True)
     root=hass.data.get(RADIO)
     if root:
         await root["store"].async_save(snapshot(root))
@@ -80,5 +84,6 @@ async def async_unload_entry(hass, entry):
 
 async def async_remove_entry(hass,entry):
     from homeassistant.helpers.storage import Store
+    await Store(hass,1,"security_smart.timers."+entry.entry_id,private=True).async_remove()
     await Store(hass,1,"security_smart.radio."+entry.entry_id,private=True).async_remove()
     await Store(hass,1,"security_smart.history."+entry.entry_id,private=True).async_remove()

@@ -1,5 +1,5 @@
 """Candidate list. Only selected entities are persisted."""
-CLASSES = {"door","window","opening","garage_door","motion","occupancy",
+CLASSES = {"door","window","opening","garage_door","motion","occupancy","presence",
            "heat","smoke","gas","carbon_monoxide","moisture","tamper","safety","vibration"}
 
 
@@ -45,7 +45,8 @@ def references(cfg, radio):
             add(eid, "Zona "+link["zone"]+" · Profili")
     for key in cfg.get("hybrid",{}):
         add(key, "Regole di intrusione")
-        add(cfg["hybrid"][key].get("outputs",{}).get("siren"), "Azioni della regola "+key)
+        for field in ("siren","timed","camera"):
+            add(cfg["hybrid"][key].get("outputs",{}).get(field), "Azioni della regola "+key)
     for item in radio:
         add(item.get("local", {}).get("contact"), "Contatto RF "+str(item["serial"])+" · Radio G30")
     return result

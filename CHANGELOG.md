@@ -1,3 +1,13 @@
+## 0.23.0
+
+In **Regole → Azioni** puoi scegliere una telecamera, una luce e una sirena per ciascun allarme locale. Tutte le nuove opzioni sono facoltative. Le regole in Prova non scattano foto e non inviano comandi.
+
+- **Foto** richiede una camera selezionata, camera.snapshot e la cartella media locale scrivibile. Lo scatto avviene dopo il rilevamento. Il Registro indica la sorgente. La foto è salvata nei media locali accessibili agli utenti autorizzati. Se hai configurato la notifica per la regola, lo scatto genera un secondo avviso con immagine. L'app deve poter raggiungere Home Assistant. La pulizia oraria elimina le foto del componente più vecchie di 24 ore. Copie su telefono e backup possono permanere. Evita inquadrature di persone e aree sensibili.
+- **Sirena Imou con timer locale** richiede un'entità siren Imou selezionata con accensione e spegnimento ma senza durata nativa. Scegli 1–120 secondi. Se disponibile, preferisci la durata nativa. Nessuna attivazione SOS della centrale.
+- **Luce** può servire da illuminatore per 1–300 secondi. Zero mantiene la luce accesa. La luce di preallarme rimane accesa. I timer locali si avviano solo su entità spente. Evita il controllo simultaneo delle stesse uscite da altre automazioni.
+- **Limiti**. Al disinserimento viene richiesto lo stop anticipato. In caso di interruzione di Core, rete o cloud lo spegnimento può tardare o fallire. Al riavvio il componente ritenta lo stop per le attivazioni registrate negli ultimi 15 minuti. Controlla il dispositivo sul posto prima dell'uso operativo.
+- **Video** mostra stato e ultimo cambio dei sensori binari selezionati. Un nome che suggerisce il rilevamento persona è un indizio, da verificare in Imou. Il componente non classifica autonomamente le immagini.
+
 ## 0.22.0
 
 Nella plancia apri **Regole → Azioni**. Le destinazioni sono facoltative e vuote al primo aggiornamento. **Prova** e **Simula rilevazioni** non inviano comandi. In **Allarme locale** puoi configurare queste azioni.
