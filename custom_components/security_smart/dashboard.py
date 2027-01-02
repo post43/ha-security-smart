@@ -26,6 +26,8 @@ async def start(hass, entry, cfg):
 
     from .automation import install
     notify=install(hass,entry,log,save)
+    from .companion import install as setup_alerts
+    emit=setup_alerts(hass,entry,log,save)
     from .hybrid import evaluate, Engine
     engine=Engine()
     hass.data[DASH+"_engine"]=engine
@@ -101,7 +103,7 @@ async def start(hass, entry, cfg):
         except Exception:
             report("Richiesta non confermata · "+eid)
 
-    def queue_photo(current,mode,rule,name,row):
+    def queue_photo(current,mode,rule,name,row,event,recipients):
         out=rule.get("outputs",{})
         camera=out.get("camera")
         if not camera or camera not in current["devices"] or rule["action"]!="alarm":
@@ -110,7 +112,11 @@ async def start(hass, entry, cfg):
             central=hass.states.get(panel)
             return (hass.is_running and current is hass.data.get(KEY) and central and central.state==mode)
         target=out.get("notify") or (plan(current)["target"] if rule["push"] else "")
-        hass.async_create_task(photo(hass,entry.entry_id,camera,target,name,valid,report,row,save))
+        async def capture():
+            await photo(hass,entry.entry_id,camera,target,name,valid,report,row,save)
+            if valid() and row.get("snapshot"):
+                emit(event,row["entity"],name+" · Foto",image=row["snapshot"],only=recipients)
+        hass.async_create_task(capture())
 
     def process(source=None):
         current=hass.data.get(KEY)
@@ -134,7 +140,12 @@ async def start(hass, entry, cfg):
                 hass.async_create_task(run_output(current,mode,domain,service,data))
             if action=="alarm":
                 hass.bus.async_fire("security_smart_intrusion",dict(row))
-                queue_photo(current,mode,rules[ids[0]],name,row)
+                rule=rules[ids[0]]
+                source_state=hass.states.get(ids[0])
+                kind="motion" if source_state and source_state.attributes.get("device_class") in ("motion","occupancy","presence") else "intrusion"
+                skip={rule.get("outputs",{}).get("notify"),plan(current)["target"] if rule["push"] else None}
+                recipients=emit(kind,ids[0],"Allarme locale · "+name,skip)
+                queue_photo(current,mode,rule,name,row,kind,recipients)
                 target=plan(current)["target"]
                 if rules[ids[0]]["push"] and target.startswith("mobile_app_"):
                     hass.async_create_task(push(target,name))
@@ -166,6 +177,9 @@ async def start(hass, entry, cfg):
                 save()
                 if after=="triggered" and KEY in hass.data:
                     hass.async_create_task(notify(hass.data[KEY],log.rows[0]))
+                elif after=="disarmed" or after.startswith("armed_"):
+                    labels={"disarmed":"Disinserito","armed_away":"Totale","armed_home":"Parziale","armed_night":"Notte"}
+                    emit("mode",panel,"G30 · "+labels.get(after,after))
         elif classify(event.data["entity_id"], new, None) or classify(event.data["entity_id"], old, None):
             change = transition(before, after)
             if change:
@@ -262,7 +276,7 @@ async def dashboard(hass,connection,msg):
     from .discovery import references
     from .radio import inventory
     _, log,_=hass.data[DASH]
-    connection.send_result(msg["id"],dict(rows=log.rows,detectors=detector_data(hass,cfg["devices"]),sectors=cfg.get("sectors",[]),outputs=output_choices(hass,cfg),hybrid=cfg.get("hybrid",{}),devices=cfg["devices"],catalog=cfg.get("catalog",{}),dependencies=references(cfg,inventory(hass)),plan=plan(cfg),revision=cfg.get("revision",""),targets=targets(hass),groups=groups(hass,cfg["devices"]),
+    connection.send_result(msg["id"],dict(rows=log.rows,routes=cfg.get("routes",[]),issues=hass.data.get(DASH+"_issues"),detectors=detector_data(hass,cfg["devices"]),sectors=cfg.get("sectors",[]),outputs=output_choices(hass,cfg),hybrid=cfg.get("hybrid",{}),devices=cfg["devices"],catalog=cfg.get("catalog",{}),dependencies=references(cfg,inventory(hass)),plan=plan(cfg),revision=cfg.get("revision",""),targets=targets(hass),groups=groups(hass,cfg["devices"]),
         zone_names=cfg.get("zone_names",""),panel=cfg["panel"]))
 
 

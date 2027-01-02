@@ -81,6 +81,9 @@ async def command(hass, connection, msg):
         reason = check(mode,panel.state,panel.attributes.get("supported_features",0),
                        [s.state if s else None for s in checks])
         if reason:
+            from .dashboard import DASH
+            if reason=="blocked" and DASH+"_emit" in hass.data:
+                hass.data[DASH+"_emit"]("blocked",cfg["panel"],"Inserimento bloccato · sensori non pronti")
             return fail(reason)
         if mode!="disarm" and now < hass.data.get(KEY+"_next",0):
             return fail("busy")

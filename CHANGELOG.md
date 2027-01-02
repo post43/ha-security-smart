@@ -1,3 +1,13 @@
+## 0.26.0
+
+**Notifiche** consente di aggiungere o rimuovere un avviso per coppia telefono ed evento. All’aggiornamento la lista è vuota. Nessuna prova viene inviata automaticamente. Per provare un telefono selezionalo e conferma **Invia prova standard**. Lo storico indica se la chiamata è stata accettata da Home Assistant, senza attestare la consegna.
+
+- Scegli allarme G30, antincendio, allarme locale da accesso o movimento, cambio modalità, inserimento bloccato dai sensori, dispositivo senza dati, batteria o anomalia del rilevatore. Per i gruppi locali conta la prima sorgente. In Prova non si inviano notifiche di intrusione.
+- La fascia usa l’ora locale di Home Assistant, con inizio incluso e fine esclusa. Orari uguali coprono 24 ore. L’intervallo minimo è per telefono, sorgente ed evento e riparte al riavvio. Gli eventi filtrati non sono accodati. Gli avvisi antincendio sono sempre senza filtri orari o ripetizioni, sul passaggio osservato da inattivo ad attivo. Gli avvisi iOS standard, passivi o critici dipendono dai permessi del telefono. Critico usa il suono predefinito al massimo volume.
+- Le impostazioni precedenti in Profili e Regole rimangono indipendenti e possono inviare anche fuori fascia. Per lo stesso telefono l’avviso locale già configurato ha precedenza. Per G30 e antincendio il nuovo invio sostituisce quello di Profili quando selezionato e ammesso. La foto facoltativa è un secondo messaggio solo se la regola locale attiva produce già uno scatto. Verifica destinatari e privacy prima di abilitare immagini.
+- **Supervisione** riepiloga gli inserimenti settimanali attivi gestiti da Profili, gli esiti e le anomalie. La scansione avviene ogni 30 secondi. Il primo avviso di indisponibilità richiede cinque minuti continuativi. Per i rilevatori si controllano guasti, connessione, manomissione e batteria scarica o al 20% o meno, se esposti. Un’anomalia persistente viene segnalata una volta fino al rientro o riavvio. Le notifiche non sostituiscono gli avvisi dei dispositivi.
+- Riavvia Core dopo l’aggiornamento e ricarica la plancia.
+
 ## 0.25.0
 
 **Antincendio** mostra gli ingressi selezionati per fumo, CO, gas e calore anche con G30 disinserita. Per ogni ingresso indica ambiente, stato e ultimo allarme osservato, con gli ultimi 20 eventi del registro condiviso. Il conteggio riguarda ingressi, anche quando più ingressi appartengono allo stesso dispositivo.

@@ -34,6 +34,7 @@ async def form(flow, step, old, submitted):
                 if (flow.config_entry.options or flow.config_entry.data) != flow.original:
                     return flow.async_abort(reason="linked")
                 data["sectors"]=previous.get("sectors",[])
+                data["routes"]=previous.get("routes",[])
                 data["hybrid"]=previous.get("hybrid",{})
                 data["catalog"]={k:v for k,v in previous.get("catalog",{}).items() if k in data["devices"]}
                 data["revision"]=uuid4().hex

@@ -571,7 +571,7 @@ class SecuritySmart extends HTMLElement{
   super();this.attachShadow({mode:'open'});
   this.shadowRoot.innerHTML=`<style>${css}</style><main><header><div class="line"><button data-act="menu" aria-label="Menu">☰</button><b>Security Smart</b></div><div><button data-act="refresh">Aggiorna</button> <a href="/config/integrations/integration/security_smart">Configura</a></div></header>
   <div class="hero"><security-smart-console></security-smart-console><section id="overview" aria-label="Stato sensori"></section><div class="box" id="memory" hidden></div></div>
-  <p id="notice" role="status"></p><div id="live" class="box" hidden></div><div id="body"></div><div id="rules" hidden></div><div id="sensors" hidden></div><div id="lan" hidden></div><div id="radio" hidden></div><div id="learning" hidden><div id="learnControls"></div><p role="status" class="warm" id="learnStatus"></p><div id="draft"></div><div id="learnRows"></div></div><div id="plan" hidden></div><div id="sectors" hidden></div><div id="editor" hidden></div></main>`;
+  <p id="notice" role="status"></p><div id="live" class="box" hidden></div><div id="body"></div><div id="rules" hidden></div><div id="sensors" hidden></div><div id="lan" hidden></div><div id="radio" hidden></div><div id="learning" hidden><div id="learnControls"></div><p role="status" class="warm" id="learnStatus"></p><div id="draft"></div><div id="learnRows"></div></div><div id="plan" hidden></div><div id="alerts" hidden></div><div id="sectors" hidden></div><div id="editor" hidden></div></main>`;
   this.el=id=>this.shadowRoot.querySelector('#'+id);
   this.card=this.shadowRoot.querySelector('security-smart-console');
   this.card.setConfig?.({title:'Centrale',show_zones:false,diagnostics:false});
@@ -821,7 +821,8 @@ class SecuritySmart extends HTMLElement{
  }
  async action(b){
   const {act,tab,filter}=b.dataset;
-  if(this.sensorBusy||this.sectorBusy)return;
+  if(this.sensorBusy||this.sectorBusy||this.alertBusy)return;
+  if(act?.startsWith('alert-'))return this.alertAction(act,b);
   if(act?.startsWith('sector-'))return this.sectorAction(act,b);
   if(act?.startsWith('rule-'))return this.ruleAction(act);
   if(act==='refresh'&&this.tab==='Sensori'&&!this.dirty)this.sensorReady=false;
@@ -887,7 +888,7 @@ class SecuritySmart extends HTMLElement{
   if(act==='undoPlan'){this.dirty=false;this.planning=false;this.paint();return}
   if(act==='savePlan')return this.savePlan();
   if(tab||filter){
-   if(tab===this.tab&&['Zone','Numeri G30','Profili','Apprendimento'].includes(tab))return;
+   if(tab===this.tab&&['Zone','Numeri G30','Profili','Apprendimento','Notifiche'].includes(tab))return;
    if(this.stream&&tab!=='Video')this.live(null);
    if(this.dirty&&!confirm('Abbandonare le modifiche?'))return;this.dirty=false;this.planning=false;
    if(tab!=='Numeri G30'){this.dirty=false;this.editing=false}
@@ -921,6 +922,84 @@ class SecuritySmart extends HTMLElement{
  }
  row(num,name){
   this.el('list').insertAdjacentHTML('beforeend',`<div class="fields"><input aria-label="Numero zona" inputmode="numeric" maxlength="3" placeholder="01" value="${esc(num)}"><input aria-label="Nome zona" maxlength="60" placeholder="Nome zona" value="${esc(name)}"><button data-act="remove" aria-label="Rimuovi zona">×</button></div>`);
+ }
+ alertLabels(){
+  return {fire:'Fumo, CO, gas o calore',panel:'Allarme G30',intrusion:'Allarme locale · accesso',motion:'Allarme locale · movimento',mode:'Inserimento e disinserimento',blocked:'Inserimento bloccato dai sensori',offline:'Senza dati da 5 minuti',battery:'Batteria rilevatore bassa',fault:'Anomalia rilevatore'}
+ }
+ routeRow(r={target:'',event:'panel',start:'00:00',end:'00:00',cooldown:0,sound:'default',image:false}){
+  const targets=Array.from(new Set([...(this.data.targets||[]),r.target].filter(Boolean)));
+  this.el('routeRows').insertAdjacentHTML('beforeend',`<article class="route">
+    <label>Telefono<select class="target">${this.options([['','Scegli un telefono'],...targets.map(t=>[t,t.slice(11)+(this.data.targets.includes(t)?'':' · assente')])],r.target)}</select></label>
+    <label>Evento<select class="event">${this.options(Object.entries(this.alertLabels()),r.event)}</select></label>
+    <label>Avviso iOS<select class="sound">${this.options([['default','Standard'],['quiet','Passivo'],['critical','Critico · suono predefinito al massimo']],r.sound)}</select></label>
+    <div class="line"><label>Dalle<input class="start" type="time" value="${esc(r.start)}"></label><label>Alle<input class="end" type="time" value="${esc(r.end)}"></label></div>
+    <label>Intervallo minimo per sorgente (minuti)<input class="cooldown" type="number" min="0" max="1440" value="${r.cooldown}"></label>
+    <label class="pick"><input class="image" type="checkbox" ${r.image?'checked':''}> Invia anche la foto della regola locale</label>
+    <div class="line"><button data-act="alert-test">Invia prova standard</button><button data-act="alert-remove">Rimuovi avviso</button></div></article>`)
+ }
+ routeLimits(el){
+  const event=el.querySelector('.event').value,fire=event==='fire',sound=el.querySelector('.sound');
+  for(const node of el.querySelectorAll('.start,.end,.cooldown')){
+   node.disabled=fire;if(fire)node.value=node.type==='time'?'00:00':'0'
+  }
+  sound.options[1].disabled=fire;sound.options[2].disabled=!['fire','panel','motion','intrusion'].includes(event);
+  if(sound.selectedOptions[0]?.disabled)sound.value='default';
+  const image=el.querySelector('.image');image.disabled=!['intrusion','motion'].includes(event);
+  if(image.disabled)image.checked=false
+ }
+ alertPage(){
+  const box=this.el('alerts');box.hidden=this.tab!=='Notifiche';
+  if(box.hidden){this.alertReady=false;return}
+  if(!this.data.targets||this.alertReady)return;
+  this.alertReady=true;this.alertRevision=this.data.revision;
+  box.innerHTML=`<h2>Notifiche Companion</h2><p>Un avviso per coppia telefono ed evento. Gli orari seguono Home Assistant. Orari uguali coprono tutto il giorno, anche per l’antincendio. Zero disattiva il filtro ripetizioni.</p>
+   <p>Le regole in Prova non inviano avvisi. Le foto richiedono una telecamera nella regola attiva. Gli avvisi critici richiedono il permesso iOS. I test inviano subito un messaggio standard senza foto, anche prima del salvataggio.</p>
+   <p>Controlla anche Profili e Regole. Gli invii già configurati lì restano attivi anche fuori fascia. Per le regole locali hanno precedenza sullo stesso telefono.</p>
+   <div id="routeRows" class="grid"></div><div class="line"><button data-act="alert-add">+ Avviso</button><button data-act="alert-reset">Annulla modifiche</button><button class="save" data-act="alert-save">Salva notifiche</button></div><p role="status" id="routeStatus"></p>`;
+  for(const r of this.data.routes||[])this.routeRow(r);
+  for(const el of box.querySelectorAll('.route'))this.routeLimits(el);
+  box.oninput=()=>{this.dirty=true};
+  box.onchange=e=>{this.dirty=true;if(e.target.matches('.event'))this.routeLimits(e.target.closest('.route'))}
+ }
+ async alertAction(act,b){
+  const box=this.el('alerts'),status=this.el('routeStatus');
+  if(act==='alert-add'){this.routeRow();this.routeLimits(this.el('routeRows').lastElementChild);this.dirty=true;return}
+  if(act==='alert-remove'){b.closest('.route').remove();this.dirty=true;return}
+  if(act==='alert-reset'){this.dirty=false;this.alertReady=false;this.alertPage();return}
+  const panel=this.data.panel;
+  if(act==='alert-test'){
+   const target=b.closest('.route').querySelector('.target').value;
+   if(!target||!confirm('Inviare ora una notifica di prova standard a '+target+'?'))return;
+   this.alertBusy=true;
+   try{const r=await this.h.callWS({type:'security_smart/test_notification',panel,target});status.textContent=r.ok?'Richiesta accettata da Home Assistant. Verifica il telefono.':'Invio fallito'}
+   catch{status.textContent='Prova non riuscita'}finally{this.alertBusy=false}
+   return
+  }
+  if(act!=='alert-save')return;
+  const routes=Array.from(box.querySelectorAll('.route'),el=>{
+   const val=k=>el.querySelector('.'+k).value;
+   return {target:val('target'),event:val('event'),sound:val('sound'),start:val('start'),end:val('end'),cooldown:Number(val('cooldown')),image:el.querySelector('.image').checked}
+  });
+  if(!confirm('Salvare gli avvisi? Gli eventi selezionati potranno inviare notifiche reali.\n'+routes.map(r=>r.target+' · '+this.alertLabels()[r.event]+' · '+r.sound+(r.image?' · foto':'')).join('\n')))return;
+  this.alertBusy=true;box.inert=true;
+  try{
+   const r=await this.h.callWS({type:'security_smart/alerts',panel,revision:this.alertRevision,routes});
+   this.request=null;this.data.routes=routes;this.alertRevision=this.data.revision=r.revision;this.dirty=false;
+   status.textContent='Avvisi salvati · '+routes.length;this.paint()
+  }catch(e){status.textContent=e.code==='conflict'?'Configurazione cambiata. Aggiorna e annulla le modifiche.':'Controlla telefoni, duplicati e orari.'}
+  finally{this.alertBusy=false;box.inert=false}
+ }
+ supervision(){
+  const issues=this.data.issues,profiles=this.data.plan?.profiles||[],days=['Lun','Mar','Mer','Gio','Ven','Sab','Dom'];
+  const history=this.data.rows.filter(r=>['schedule','supervision'].includes(r.kind)).slice(0,20);
+  return `<h2>Supervisione</h2><article><b>${issues==null?'Prima lettura in attesa':issues.length?'Anomalie · '+issues.length:'Nessuna anomalia rilevata nei controlli'}</b>
+   ${(issues||[]).map(x=>`<p class="warm">${esc(x)}</p>`).join('')}<small>Controllo ogni 30 secondi. Avviso dopo 5 minuti senza dati. Batteria dei rilevatori al 20% o meno, segnalazioni di batteria scarica e guasti se disponibili.</small></article>
+   <div class="line"><h2>Programmazione settimanale</h2><button data-tab="Profili">Gestisci profili</button></div>
+   <div class="grid">${days.map((day,i)=>`<article><b>${day}</b>${profiles.filter(p=>p.enabled&&p.days.includes(i)).sort((a,b)=>a.time.localeCompare(b.time)).map(p=>`<p>${esc(p.time)} · ${esc(p.name)} · ${esc({away:'Totale',night:'Notte',home:'Parziale'}[p.mode])}</p>`).join('')||'—'}</article>`).join('')}</div>
+   <p>Orario locale di Home Assistant · soli inserimenti abilitati. Gli orari non confermano l’esecuzione.</p><h2>Ultimi esiti</h2>${this.historyList(history)}`
+ }
+ historyList(rows){
+  return rows.map(r=>`<div class="line"><time>${esc(new Date(r.time).toLocaleString('it-IT'))}</time><span>${esc(r.value)}</span></div>`).join('')||'<p>Nessun evento nel registro.</p>'
  }
  fireView(data){
   const kinds={smoke:'Fumo',carbon_monoxide:'Monossido di carbonio',gas:'Gas',heat:'Calore'};
@@ -957,7 +1036,7 @@ class SecuritySmart extends HTMLElement{
    <div class="line"><span>Allarmi attivi</span><strong>${active.length}</strong></div>
    <div class="line"><span>Stato sconosciuto</span><strong>${lost.length}</strong></div>
    <div class="line"><span>Diagnostica da verificare</span><strong>${faults.length}</strong></div>
-   <p>${this.data.plan?.target?'Notifiche Companion configurate in Profili':'Notifiche Companion non configurate'}</p>
+   <p>${(this.data.routes||[]).some(r=>r.event==='fire')?'Avvisi configurati in Notifiche':this.data.plan?.target?'Notifiche Companion configurate in Profili':'Notifiche Companion non configurate'}</p>
    <small>Gli avvisi sono previsti al passaggio da inattivo ad attivo. Un allarme già presente alla riconnessione appare qui senza nuovo invio. La plancia dipende dai dati di Home Assistant.</small></article>`;
   const history=rows.slice(0,20).map(r=>`<div class="line"><time>${stamp(r)}</time><span>${esc(this.sensorInfo(r.entity).name)}</span><b>${esc(events[r.value]||r.value)}</b></div>`).join('');
   return notice+`<div class="grid">${cards.sort((a,b)=>Number(b.alarm)-Number(a.alarm)||Number(b.lost)-Number(a.lost)).map(c=>c.html).join('')}</div><h2>Ultimi eventi antincendio</h2><div class="box">${history||'Nessun evento nel registro'}</div>`
@@ -1052,7 +1131,7 @@ class SecuritySmart extends HTMLElement{
    <article class="${lost.length?'warn':''}"><div class="line"><b>Periferiche senza dati</b><strong>${lost.length}</strong></div>
    ${lost.length?`<p>${namesOf(lost.slice(0,5))}${lost.length>5?' e altre '+(lost.length-5):''}</p>`:'<small>Nessuna indisponibilità segnalata</small>'}</article>`;
   if(this.lastOverview!==overview){this.lastOverview=overview;this.el('overview').innerHTML=overview}
-  const tabs=['Impianto','Sensori','Ambienti','Regole','Zone','Profili','Registro','Video','Antincendio'];
+  const tabs=['Impianto','Sensori','Ambienti','Regole','Zone','Profili','Registro','Video','Antincendio','Notifiche','Supervisione'];
   const filters=['Tutte','Aperti',...new Set(data.map(d=>d.group)),'Senza dati','Da verificare'];
   const rows=data.filter(d=>this.filter==='Tutte'||(this.filter==='Aperti'&&opened.includes(d))||this.filter===d.group||(this.filter==='Senza dati'&&d.level==='warn')||(this.filter==='Da verificare'&&d.level)).sort((a,b)=>Number(!!b.level)-Number(!!a.level));
   const tag=(k,t,selected)=>`<button data-${k}="${esc(t)}" aria-pressed="${selected===t}">${esc(t)}</button>`;
@@ -1066,10 +1145,12 @@ class SecuritySmart extends HTMLElement{
   if(this.tab==='Ambienti')content=[...new Set(data.map(d=>d.room))].sort((a,b)=>a.localeCompare(b,'it')).map(room=>`<article><h2>${esc(room||'Senza ambiente')}</h2>${data.filter(d=>d.room===room).map(line).join('')}</article>`).join('')||'<p>Aggiungi le periferiche dalla scheda Sensori.</p>';
   if(this.tab==='Registro')content=`<h2>Eventi recenti</h2>${this.diagnostics?'<p class="muted">Dettagli tecnici inclusi</p>':''}${this.diagnostics?'<p class="muted">Monitor passivo della cache Tuya anche a centrale inserita. Gli orari indicano quando Home Assistant ha rilevato la variazione. Le zone proposte per orario sono ipotesi. La centrale può ripetere lo stesso messaggio senza aggiornare la memoria.</p>':'<p>Gli orari indicano quando Home Assistant ha rilevato gli eventi.</p>'}<div class="box">${this.data.rows.filter(r=>this.diagnostics||r.kind!=='passive').map(r=>{
    const time=new Date(r.time).toLocaleString('it-IT');
-   const name=r.kind==='hybrid'?((r.simulation||r.value==='test'?'Prova · ':'')+({pre:'Preallarme · ',expired:'Conferma scaduta · ',alarm:'Allarme locale · '}[r.value]||''))+(r.name||r.entity):r.kind==='passive'?'DP '+r.dp+' · '+r.before+' → '+r.value:r.kind==='notice'?(this.diagnostics?'DP 101 · Notifica aggiornata':'Notifica della centrale'):['schedule','push','output'].includes(r.kind)?r.value:r.kind==='rf'?'Memoria RF aggiornata':r.kind==='fire'?describe(r.entity).name+' · '+(({on:'Rilevazione',off:'Rientro',lost:'Dati interrotti',restored_on:'Dati ripristinati · allarme attivo',restored_off:'Dati ripristinati · nessun allarme segnalato'}[r.value]||r.value)):'Centrale · '+(labels[r.value]||r.value);
+   const name=r.kind==='hybrid'?((r.simulation||r.value==='test'?'Prova · ':'')+({pre:'Preallarme · ',expired:'Conferma scaduta · ',alarm:'Allarme locale · '}[r.value]||''))+(r.name||r.entity):r.kind==='passive'?'DP '+r.dp+' · '+r.before+' → '+r.value:r.kind==='notice'?(this.diagnostics?'DP 101 · Notifica aggiornata':'Notifica della centrale'):['schedule','push','output','supervision'].includes(r.kind)?r.value:r.kind==='rf'?'Memoria RF aggiornata':r.kind==='fire'?describe(r.entity).name+' · '+(({on:'Rilevazione',off:'Rientro',lost:'Dati interrotti',restored_on:'Dati ripristinati · allarme attivo',restored_off:'Dati ripristinati · nessun allarme segnalato'}[r.value]||r.value)):'Centrale · '+(labels[r.value]||r.value);
    const zoneDetail=r.ambiguous?'Segnalazioni multiple':r.zone?(r.kind==='rf'?'Zona ':'Possibile zona ')+r.zone+' '+(r.name||''):r.value==='triggered'?'Zona non identificata':'';
    const detail=[this.sectorNames(r.sources||[r.entity],r.kind==='rf'?r.zone:null),r.snapshot?'Scatto salvato · '+(r.camera||''):'',zoneDetail,r.mode?(labels[r.mode]||r.mode):'',this.diagnostics&&r.since_arm!=null?r.since_arm+' s dopo il cambio di modalità':''].filter(Boolean).join(' · ');
    return `<div class="line"><time>${esc(time)}</time><span>${esc(name)}</span><b>${esc(detail)}</b></div>`}).join('')||'Nessun evento registrato da questa versione.'}</div>`;
+  if(this.tab==='Notifiche')content='<details><summary>Storico richieste Companion</summary>'+this.historyList(this.data.rows.filter(r=>r.kind==='push').slice(0,20))+'</details>';
+  if(this.tab==='Supervisione')content=this.supervision();
   if(this.tab==='Antincendio')content=this.fireView(data);
   if(this.tab==='Video'){
    const video=this.tab==='Video',groups=this.data.groups.filter(g=>g.kind===(video?'video':'fire'));
@@ -1095,7 +1176,7 @@ class SecuritySmart extends HTMLElement{
   <nav aria-label="Strumenti tecnici"><button data-act="diagnostics" aria-expanded="${!!this.diagnostics}">${this.diagnostics?'Nascondi diagnostica':'Diagnostica'}</button>
   ${this.diagnostics?['Radio G30','Numeri G30','LAN G30','Apprendimento'].map(t=>tag('tab',t,this.tab)).join(''):''}</nav>${content}`;
   if(this.last!==html){this.last=html;this.el('body').innerHTML=html}
-  this.editor();
+  this.alertPage();this.editor();
  }
 }
 if(!customElements.get('security-smart-panel'))customElements.define('security-smart-panel',SecuritySmart);

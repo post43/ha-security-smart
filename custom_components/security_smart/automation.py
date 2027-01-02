@@ -72,6 +72,8 @@ def install(hass,entry,log,save):
                 reason=check(mode,panel.state,panel.attributes.get("supported_features",0),
                              [s.state if s else None for s in readings])
                 if reason:
+                    if reason=="blocked" and DASH+"_emit" in hass.data:
+                        hass.data[DASH+"_emit"]("blocked",p["name"],"Inserimento bloccato · "+p["name"]+" · sensori non pronti")
                     return record("schedule",p["name"]+" · "+("sensori non pronti" if reason=="blocked" else "stato incompatibile"))
                 try:
                     await hass.services.async_call("alarm_control_panel",MODES[mode][1],
@@ -90,7 +92,16 @@ def install(hass,entry,log,save):
 
     async def notify(cfg,alarm,entity=None):
         target=plan(cfg)["target"]
-        if not target or cfg is not hass.data.get(KEY):
+        if cfg is not hass.data.get(KEY):
+            return
+        emit=hass.data.get(DASH+"_emit")
+        recipients=set()
+        if emit:
+            if entity:
+                recipients=emit("fire",entity.entity_id,"Rilevazione di sicurezza · "+entity.name)
+            else:
+                recipients=emit("panel",cfg["panel"],"Centrale in allarme · verifica Security Smart")
+        if not target:
             return
         title="Security Smart"
         async def send(body,extra=None):
@@ -103,9 +114,11 @@ def install(hass,entry,log,save):
                 record("push","Notifica non inviata")
                 return False
         if entity:
-            await send("Rilevazione di sicurezza · "+entity.name)
+            if target not in recipients:
+                await send("Rilevazione di sicurezza · "+entity.name)
             return
-        await send("Centrale in allarme · verifica Security Smart")
+        if target not in recipients:
+            await send("Centrale in allarme · verifica Security Smart")
         if not plan(cfg)["images"]:
             return
         await asyncio.sleep(26)
